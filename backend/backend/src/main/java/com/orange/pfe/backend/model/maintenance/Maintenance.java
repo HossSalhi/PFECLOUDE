@@ -83,6 +83,13 @@ public class Maintenance {
     @Column(name = "suspend_incident_id")
     private Long suspendIncidentId;
 
+    /** Maintenance corrective : incident (remédiation échouée) et tâche d'équipe d'origine ; NULL pour une maintenance planifiée à la main. */
+    @Column(name = "source_incident_id")
+    private Long sourceIncidentId;
+
+    @Column(name = "source_task_id")
+    private Long sourceTaskId;
+
     @Column(name = "actual_start_at")
     private LocalDateTime actualStartAt;
 
@@ -151,6 +158,12 @@ public class Maintenance {
     public LocalDateTime getSuspendedAt() { return suspendedAt; }
     public String getSuspendReason() { return suspendReason; }
     public Long getSuspendIncidentId() { return suspendIncidentId; }
+    public Long getSourceIncidentId() { return sourceIncidentId; }
+    public Long getSourceTaskId() { return sourceTaskId; }
+    public void markCorrective(Long incidentId, Long taskId) {
+        this.sourceIncidentId = incidentId;
+        this.sourceTaskId = taskId;
+    }
 
     /** Enregistre une suspension (réservé au service : transition IN_PROGRESS → SUSPENDED). */
     public void markSuspended(LocalDateTime at, String reason, Long incidentId) {

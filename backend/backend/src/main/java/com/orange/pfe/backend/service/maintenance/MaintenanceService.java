@@ -74,6 +74,7 @@ public class MaintenanceService {
     private final MaintenanceResourceCatalog catalog;
     private final OrgAccessService access;
     private final AuditTrailService audit;
+    private final com.orange.pfe.backend.repository.TeamTaskRepository taskRepository;
 
     public MaintenanceService(MaintenanceRepository repository,
                               MaintenanceSearchRepository searchRepository,
@@ -83,7 +84,9 @@ public class MaintenanceService {
                               IncidentRepository incidentRepository,
                               MaintenanceResourceCatalog catalog,
                               OrgAccessService access,
-                              AuditTrailService audit) {
+                              AuditTrailService audit,
+                              com.orange.pfe.backend.repository.TeamTaskRepository taskRepository) {
+        this.taskRepository = taskRepository;
         this.repository = repository;
         this.searchRepository = searchRepository;
         this.historyRepository = historyRepository;
@@ -375,6 +378,7 @@ public class MaintenanceService {
         m.setStatus(MaintenanceStatus.COMPLETED);
         m.setActualEndAt(LocalDateTime.now());
         m = repository.save(m);
+        closeLinkedTask(actor, m);
         history(m, actor, MaintenanceChangeType.COMPLETED, single("status", MaintenanceStatus.IN_PROGRESS),
                 single("status", MaintenanceStatus.COMPLETED));
         audit.record(AuditEvent.of(AuditModule.MAINTENANCE, AuditAction.COMPLETE).actor(actor)
@@ -405,6 +409,134 @@ public class MaintenanceService {
                 .summary("Annulation de la maintenance « " + m.getTitle() + " »")
                 .oldValues(single("status", old)).newValues(after));
         return toResponse(m);
+    }
+
+    // ── Maintenance corrective (tâche d'équipe née d'un échec de remédiation) ─────────────────
+
+    private static final org.slf4j.Logger CLOG = org.slf4j.LoggerFactory.getLogger(MaintenanceService.class);
+    /** Durée PRÉVUE d'une maintenance corrective (ce n'est pas une fermeture automatique). */
+    static final Duration CORRECTIVE_DURATION = Duration.ofHours(4);
+
+    /**
+     * Planifie la maintenance corrective d'une tâche que l'équipe vient de prendre en charge : 4 h prévues à partir de
+     * maintenant, reliée à l'incident, à la tâche et à l'équipe. C'est la prise en charge de la tâche qui l'autorise
+     * (pas besoin de MAINTENANCE_CREATE). Idempotent (une seule maintenance active par tâche). Ne lève JAMAIS :
+     * ressource inconnue, spécialité d'équipe incompatible ou conflit de planification => retourne null et la prise en
+     * charge de la tâche reste valable. Transaction propre : un échec ici n'annule pas la prise en charge.
+     */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public Long openCorrective(AppUser actor, Long incidentId, Long taskId, Long teamId) {
+        try {
+            if (incidentId == null || taskId == null || teamId == null) {
+                return null;
+            }
+            for (Maintenance existing : repository.findBySourceTaskIdOrderByIdDesc(taskId)) {
+                if (existing.getStatus().isActive()) {
+                    return existing.getId();
+                }
+            }
+            com.orange.pfe.backend.model.core.Incident incident = incidentRepository.findById(incidentId).orElse(null);
+            if (incident == null || incident.getApp() == null || incident.getApp().isBlank()) {
+                CLOG.warn("Maintenance corrective non créée (tâche {}) : incident {} ou ressource introuvable", taskId, incidentId);
+                return null;
+            }
+            String ns = incident.getNamespace();
+            MaintenanceResourceType type;
+            String name;
+            if ("k8s-nodes".equalsIgnoreCase(ns)) {
+                type = MaintenanceResourceType.NODE;
+                name = incident.getApp();
+            } else if ("infra".equalsIgnoreCase(ns)) {
+                type = MaintenanceResourceType.VM;
+                name = incident.getApp();
+            } else {
+                type = MaintenanceResourceType.APPLICATION;
+                name = (ns == null || ns.isBlank()) ? incident.getApp() : ns + "/" + incident.getApp();
+            }
+            String resource = catalog.validateAndNormalize(type, name);
+            Team team = resolveTeam(teamId, type);
+            LocalDateTime start = seconds(LocalDateTime.now());
+            LocalDateTime end = start.plus(CORRECTIVE_DURATION);
+            checkConflicts(type, resource, start, end, null);
+
+            Maintenance m = new Maintenance();
+            m.setTitle("Maintenance corrective — incident #" + incidentId);
+            m.setDescription("Intervention corrective suite à l'échec de la remédiation automatique de l'incident #"
+                    + incidentId + ". Durée prévue : 4 heures (à ajuster par l'équipe).");
+            m.setReason("Remédiation automatique échouée");
+            m.setResourceType(type);
+            m.setResourceName(resource);
+            m.setStartAt(start);
+            m.setEndAt(end);
+            m.setStatus(MaintenanceStatus.PLANNED);
+            m.setCreatedBy(actor);
+            m.setCreatedByUsername(actor.getUsername());
+            m.setTeam(team);
+            m.markCorrective(incidentId, taskId);
+            m = repository.save(m);
+
+            Map<String, Object> now = values(m);
+            now.put("sourceIncidentId", incidentId);
+            now.put("sourceTaskId", taskId);
+            history(m, actor, MaintenanceChangeType.CREATED, null, now);
+            audit.record(AuditEvent.of(AuditModule.MAINTENANCE, AuditAction.CREATE).actor(actor)
+                    .object("Maintenance", m.getId())
+                    .summary("Maintenance corrective planifiée sur " + resource + " (incident #" + incidentId
+                            + ", équipe « " + team.getName() + " »)")
+                    .newValues(now));
+            return m.getId();
+        } catch (RuntimeException e) {
+            CLOG.warn("Maintenance corrective non créée (tâche {}, incident {}) : {}", taskId, incidentId, e.getMessage());
+            return null;
+        }
+    }
+
+    /** L'équipe rend la tâche : sa maintenance corrective encore active est annulée (jamais supprimée). Ne lève jamais. */
+    @Transactional(propagation = org.springframework.transaction.annotation.Propagation.REQUIRES_NEW)
+    public void cancelCorrective(AppUser actor, Long taskId) {
+        try {
+            for (Maintenance m : repository.findBySourceTaskIdOrderByIdDesc(taskId)) {
+                if (m.getStatus().isFinal()) {
+                    continue;
+                }
+                MaintenanceStatus old = m.getStatus();
+                m.setStatus(MaintenanceStatus.CANCELLED);
+                m.clearSuspension();
+                m.setCancelReason("La tâche corrective a été rendue par l'équipe");
+                m = repository.save(m);
+                Map<String, Object> after = single("status", MaintenanceStatus.CANCELLED);
+                after.put("reason", m.getCancelReason());
+                history(m, actor, MaintenanceChangeType.CANCELLED, single("status", old), after);
+                audit.record(AuditEvent.of(AuditModule.MAINTENANCE, AuditAction.CANCEL).actor(actor)
+                        .object("Maintenance", m.getId())
+                        .summary("Annulation de la maintenance corrective « " + m.getTitle() + " » (tâche rendue)")
+                        .oldValues(single("status", old)).newValues(after));
+            }
+        } catch (RuntimeException e) {
+            CLOG.warn("Annulation de la maintenance corrective de la tâche {} impossible : {}", taskId, e.getMessage());
+        }
+    }
+
+    /** Maintenance corrective terminée : la tâche d'équipe d'origine est fermée (DONE). Ne lève jamais. */
+    private void closeLinkedTask(AppUser actor, Maintenance m) {
+        if (m.getSourceTaskId() == null) {
+            return;
+        }
+        try {
+            taskRepository.findById(m.getSourceTaskId()).filter(t -> t.getStatus().isOpen()).ifPresent(t -> {
+                com.orange.pfe.backend.model.team.TaskStatus old = t.getStatus();
+                t.setStatus(com.orange.pfe.backend.model.team.TaskStatus.DONE);
+                t.setCompletedAt(LocalDateTime.now());
+                taskRepository.save(t);
+                audit.record(AuditEvent.of(AuditModule.TASKS, AuditAction.STATUS_CHANGE).actor(actor)
+                        .object("TeamTask", t.getId())
+                        .summary("Tâche « " + t.getTitle() + " » terminée : sa maintenance corrective est terminée")
+                        .oldValues(single("status", old))
+                        .newValues(single("status", com.orange.pfe.backend.model.team.TaskStatus.DONE)));
+            });
+        } catch (RuntimeException e) {
+            CLOG.warn("Tâche {} non fermée à la fin de la maintenance {} : {}", m.getSourceTaskId(), m.getId(), e.getMessage());
+        }
     }
 
     /** Suppression réservée (SUPER_ADMIN), uniquement pour une maintenance planifiée ou annulée ; la trace d'audit reste. */

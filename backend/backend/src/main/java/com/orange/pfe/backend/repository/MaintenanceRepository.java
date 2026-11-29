@@ -27,6 +27,9 @@ public interface MaintenanceRepository extends JpaRepository<Maintenance, Long> 
 
     List<Maintenance> findByStatusOrderByStartAtAsc(MaintenanceStatus status);
 
+    /** Maintenances correctives nées d'une tâche d'équipe (la plus récente d'abord). */
+    List<Maintenance> findBySourceTaskIdOrderByIdDesc(Long sourceTaskId);
+
     /** Maintenance actuellement suspendue à cause de cet incident (le lien est effacé à la reprise ou à l'annulation). */
     java.util.Optional<Maintenance> findFirstBySuspendIncidentIdAndStatus(Long suspendIncidentId, MaintenanceStatus status);
 

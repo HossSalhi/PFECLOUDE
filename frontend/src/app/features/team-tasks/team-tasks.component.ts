@@ -133,7 +133,7 @@ export class TeamTasksComponent implements OnInit {
     this.busy = true;
     this.error = '';
     this.service.claimTask(t.id, teamId).subscribe({
-      next: u => { this.busy = false; this.flash(`« ${u.title} » prise en charge par ${u.team?.name ?? 'l’équipe'}.`); this.load(); },
+      next: u => { this.busy = false; this.flash(`« ${u.title} » prise en charge par ${u.team?.name ?? 'l’équipe'}. Une maintenance corrective de 4 h est planifiée si la ressource le permet (voir Maintenance).`); this.load(); },
       error: e => { this.busy = false; this.load(); this.error = errorMessage(e); }
     });
   }

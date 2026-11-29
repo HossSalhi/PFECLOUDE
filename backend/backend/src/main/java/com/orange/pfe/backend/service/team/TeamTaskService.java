@@ -63,6 +63,7 @@ public class TeamTaskService {
     private final AppUserRepository userRepository;
     private final OrgAccessService access;
     private final AuditTrailService audit;
+    private final com.orange.pfe.backend.service.maintenance.MaintenanceService maintenanceService;
 
     public TeamTaskService(TeamTaskRepository taskRepository,
                            TeamTaskSearchRepository searchRepository,
@@ -70,7 +71,9 @@ public class TeamTaskService {
                            TeamMemberRepository memberRepository,
                            AppUserRepository userRepository,
                            OrgAccessService access,
-                           AuditTrailService audit) {
+                           AuditTrailService audit,
+                           com.orange.pfe.backend.service.maintenance.MaintenanceService maintenanceService) {
+        this.maintenanceService = maintenanceService;
         this.taskRepository = taskRepository;
         this.searchRepository = searchRepository;
         this.teamRepository = teamRepository;
@@ -222,6 +225,8 @@ public class TeamTaskService {
                 .object("TeamTask", id)
                 .summary("L'équipe « " + team.getName() + " » prend en charge la tâche « " + task.getTitle() + " »")
                 .oldValues(single("team", null)).newValues(single("team", team.getName())));
+        // La prise en charge planifie la maintenance corrective (4 h prévues) ; si elle ne peut pas l'être, la prise en charge reste valable.
+        maintenanceService.openCorrective(actor, task.getSourceIncidentId(), task.getId(), team.getId());
         return toResponse(task);
     }
 
@@ -244,6 +249,7 @@ public class TeamTaskService {
             throw new AccessDeniedException("Seul le chef de l'équipe « " + team.getName() + " » peut rendre la tâche");
         }
         String old = team.getName();
+        maintenanceService.cancelCorrective(actor, task.getId());
         task.setTeam(null);
         task.setAssignee(null);
         task = taskRepository.save(task);

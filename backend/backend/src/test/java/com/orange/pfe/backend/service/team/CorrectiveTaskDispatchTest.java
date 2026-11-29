@@ -14,6 +14,7 @@ import com.orange.pfe.backend.repository.TeamRepository;
 import com.orange.pfe.backend.repository.TeamTaskRepository;
 import com.orange.pfe.backend.repository.TeamTaskSearchRepository;
 import com.orange.pfe.backend.service.audit.AuditTrailService;
+import com.orange.pfe.backend.service.maintenance.MaintenanceService;
 import com.orange.pfe.backend.service.org.OrgAccessService;
 import com.orange.pfe.backend.service.org.OrgPermission;
 import org.junit.jupiter.api.BeforeEach;
@@ -41,6 +42,7 @@ class CorrectiveTaskDispatchTest {
     private TeamMemberRepository members;
     private OrgAccessService access;
     private AuditTrailService audit;
+    private MaintenanceService maintenance;
     private CorrectiveTaskService creator;
     private TeamTaskService service;
 
@@ -51,9 +53,10 @@ class CorrectiveTaskDispatchTest {
         members = mock(TeamMemberRepository.class);
         access = mock(OrgAccessService.class);
         audit = mock(AuditTrailService.class);
+        maintenance = mock(MaintenanceService.class);
         creator = new CorrectiveTaskService(tasks, audit);
         service = new TeamTaskService(tasks, mock(TeamTaskSearchRepository.class), teams, members,
-                mock(AppUserRepository.class), access, audit);
+                mock(AppUserRepository.class), access, audit, maintenance);
         when(tasks.save(any(TeamTask.class))).thenAnswer(i -> i.getArgument(0));
         when(tasks.saveAndFlush(any(TeamTask.class))).thenAnswer(i -> i.getArgument(0));
     }
@@ -135,6 +138,7 @@ class CorrectiveTaskDispatchTest {
         service.claim(alice, 7L, 10L);
 
         assertEquals(reseau, task.getTeam());
+        verify(maintenance).openCorrective(alice, 42L, 7L, 10L);
     }
 
     @Test
@@ -149,6 +153,7 @@ class CorrectiveTaskDispatchTest {
 
         assertThrows(AccessDeniedException.class, () -> service.claim(bob, 7L, 10L));
         assertNull(task.getTeam());
+        verify(maintenance, never()).openCorrective(any(), any(), any(), any());
     }
 
     @Test
@@ -182,6 +187,7 @@ class CorrectiveTaskDispatchTest {
 
         assertNull(task.getTeam());
         assertNull(task.getAssignee());
+        verify(maintenance).cancelCorrective(chef, 7L);
     }
 
     @Test
