@@ -420,6 +420,7 @@ public class ReportBuilders {
             case DECISION -> "Décision (continuer ou suspendre)";
             case FOLLOW_UP -> "Suivi de l'incident";
             case RESUME -> "Reprise de la maintenance";
+            case CORRECTIVE -> "Maintenance corrective (remédiation échouée)";
         }, n[0], n[1], n[2])));
         c.section("Tâches automatiques du routage incident → équipe (créées dans la période)",
                 List.of("Étape", "Créées", "Terminées", "Ouvertes"), eventRows);
