@@ -41,7 +41,7 @@
       <option value="">Tous les rôles</option>
       <option value="SUPER_ADMIN">Super Admin</option>
       <option value="ADMIN">Admin</option>
-      <option value="USER">Utilisateur</option>
+      <option value="USER">Superviseur</option>
     </select>
     <select [(ngModel)]="filterStatus" (ngModelChange)="applyFilters()" class="filter-select">
       <option value="">Tous les statuts</option>
@@ -95,7 +95,7 @@
                 'fa-user-shield': u.role === 'ADMIN',
                 'fa-user':        u.role === 'USER'
               }"></i>
-                  {{ u.role === 'SUPER_ADMIN' ? 'Super Admin' : u.role === 'ADMIN' ? 'Admin' : 'Utilisateur' }}
+                  {{ u.role === 'SUPER_ADMIN' ? 'Super Admin' : u.role === 'ADMIN' ? 'Admin' : 'Superviseur' }}
                 </span>
                 @for (label of (u.roleLabels ?? []); track label) {
                   <span class="team-role-label" [class.is-lead]="label.startsWith('Chef')" title="Rôle dans les équipes (calculé)">{{ label }}</span>
@@ -214,7 +214,7 @@
       <div class="form-group">
         <label>Rôle <span class="required">*</span></label>
         <select [(ngModel)]="formRole" class="form-input">
-          <option value="USER">Utilisateur</option>
+          <option value="USER">Superviseur</option>
           <option value="ADMIN">Admin</option>
           <option value="SUPER_ADMIN">Super Admin</option>
         </select>

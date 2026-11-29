@@ -187,27 +187,27 @@ describe('IncidentDetailComponent — décision déterministe & neutralité IA (
 
   afterEach(() => TestBed.resetTestingModule());
 
-  it('CPU (NODE_HIGH_CPU) : scénario + action configurée + E2E non démontré', () => {
+  it('CPU (NODE_HIGH_CPU) : scénario + action configurée + E2E validé (historique)', () => {
     const text = render('NODE_HIGH_CPU');
     expect(text).toContain('Règle de remédiation configurée');
     expect(text).toContain('CPU');
     expect(text).toContain('RULE_CPU_SERVICE_QUOTA');
     expect(text).toContain('HOST_SERVICE_CPU_QUOTA');           // action RÉELLE du mapping (bridge.py), jamais inventée
-    expect(text).toContain('E2E non démontré');                 // statut honnête du catalogue (aucune validation E2E déclarée)
+    expect(text).toContain('E2E validé (historique)');          // statut du catalogue aligné sur les résultats réels
   });
 
-  it('VM_DOWN (type VM_DOWN) : RESTART_NODE_VM + E2E non démontré (statut du catalogue)', () => {
+  it('VM_DOWN (type VM_DOWN) : RESTART_NODE_VM + E2E validé (statut du catalogue)', () => {
     const text = render('VM_DOWN');                             // NODE_NOT_READY seul n'est plus couvert (catalogue du 18 nov. 2026)
     expect(text).toContain('VM_DOWN');
     expect(text).toContain('RESTART_NODE_VM');
-    expect(text).toContain('E2E non démontré');
+    expect(text).toContain('E2E validé (historique)');
   });
 
-  it('DISK (NODE_DISK_FULL) : HOST_RECLAIM_DISK + E2E non démontré', () => {
+  it('DISK (NODE_DISK_FULL) : HOST_RECLAIM_DISK + E2E validé (historique)', () => {
     const text = render('NODE_DISK_FULL');
     expect(text).toContain('DISK');
     expect(text).toContain('HOST_RECLAIM_DISK');
-    expect(text).toContain('E2E non démontré');                 // limite affichée honnêtement
+    expect(text).toContain('E2E validé (historique)');
   });
 
   it('Type non couvert : hors catalogue déterministe -> escalade', () => {

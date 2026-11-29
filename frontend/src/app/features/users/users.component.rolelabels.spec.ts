@@ -34,7 +34,7 @@ describe('UsersComponent — badges d\'équipe', () => {
     expect(badges.map(b => b.textContent!.trim())).toEqual(['Chef VM', 'Technicien Application']);
     expect(badges[0].classList).toContain('is-lead');
     expect(badges[1].classList).not.toContain('is-lead');
-    expect(el.querySelector('.role-badge')!.textContent).toContain('Utilisateur');
+    expect(el.querySelector('.role-badge')!.textContent).toContain('Superviseur');
   });
 
   it("n'affiche aucun badge pour un utilisateur sans équipe ou si le champ est absent", () => {

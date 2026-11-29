@@ -19,7 +19,7 @@
           'fa-user-shield': authService.isAdmin(),
           'fa-user':        authService.isUser()
         }"></i>
-          <span>{{ authService.isSuperAdmin() ? 'Super Admin' : authService.isAdmin() ? 'Admin' : 'Utilisateur' }}</span>
+          <span>{{ authService.isSuperAdmin() ? 'Super Admin' : authService.isAdmin() ? 'Admin' : 'Superviseur' }}</span>
         </div>
         <!-- Surveillance -->
         <div class="nav-section-label">Surveillance</div>
@@ -186,7 +186,7 @@
             <div class="user-avatar">{{ userInitials }}</div>
             <div class="user-info">
               <span class="user-name">{{ userName }}</span>
-              <span class="user-role">{{ userRole | lowercase }}</span>
+              <span class="user-role">{{ userRoleLabel }}</span>
             </div>
             <i class="fas fa-chevron-down"
               style="font-size:10px;color:var(--text-tertiary);margin-left:2px;transition:transform .2s;"

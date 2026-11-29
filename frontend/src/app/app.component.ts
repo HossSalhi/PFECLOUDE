@@ -52,6 +52,11 @@ export class AppComponent implements OnInit, OnDestroy {
   notifications: AppNotif[] = [];
   userName = 'Opérateur';
   userRole = 'Admin';
+  /** Libellé affiché du rôle : le rôle technique USER est présenté comme « superviseur » (vocabulaire du produit). */
+  get userRoleLabel(): string {
+    const r = (this.userRole || '').toUpperCase();
+    return r === 'USER' ? 'superviseur' : (this.userRole || '').toLowerCase();
+  }
   userInitials = 'OP';
   private toastCounter = 0;
   private subs: Subscription[] = [];

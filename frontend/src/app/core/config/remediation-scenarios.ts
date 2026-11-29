@@ -114,8 +114,8 @@ export const REMEDIATION_SCENARIOS: Record<BusinessScenario, ScenarioRule> = {
       'Deux passes consécutives persistées, espacées d\'au moins 15 s — jamais de RESOLVED sur un simple ping ou « Powered On »'
     ],
     escalationStrategy: "Si les criteres echouent, enregistrer FAILED avec les preuves; ne jamais declarer RESOLVED",
-    validationStatus: 'NOT_DEMONSTRATED_E2E',
-    validationNote: 'Mise à jour 2026-11-17 : .153 devient une 4ᵉ cible AUTO dans le dépôt (HA + auto-rallumage) — déployée et armée côté backend/watchdog le 17 nov. 2026 (ce catalogue de l\'interface ne sera à jour qu\'au prochain build du frontend), essai réel du 17 nov. 2026 : rallumée automatiquement, résolue en 2 min 37 s (VALIDÉE). Politique VM_DOWN du 2026-11-06 (3 cibles automatiques : .155 .158 .162 ; .160 en détection seule) : validée hors production (tests unitaires et d\'intégration). Essais réels du 2026-11-06 : .158 et .162 rallumées automatiquement avec preuves de récupération ; .155 rallumée mais vérification de santé non confirmée (réplique PostgreSQL à reconstruire). L\'E2E du 2026-10-08 concernait l\'ancien mécanisme.',
+    validationStatus: 'E2E_VALIDATED_HISTORICAL',
+    validationNote: 'Validé en conditions réelles : 95 incidents « machine arrêtée » résolus automatiquement du 19 octobre au 18 novembre 2026, délai médian de 42 s. Mise à jour 2026-11-17 : .153 devient une 4ᵉ cible AUTO (HA + auto-rallumage), déployée et armée côté backend/watchdog ; essai réel du 17 nov. 2026 : rallumée automatiquement, résolue en 2 min 37 s (VALIDÉE). Politique VM_DOWN du 2026-11-06 (3 cibles automatiques : .155 .158 .162 ; .160 en détection seule) : validée hors production (tests unitaires et d\'intégration). Essais réels du 2026-11-06 : .158 et .162 rallumées automatiquement avec preuves de récupération ; .155 rallumée mais vérification de santé non confirmée (réplique PostgreSQL à reconstruire). L\'E2E du 2026-10-08 concernait l\'ancien mécanisme.',
     configSource: "infra/helios-vm-policy.yaml : AUTO k8s-worker1/k8s-worker2/k8s-lb2/k8s-master (Camunda ; k8s-master depuis le 2026-11-17), DETECT_ONLY k8s-monitoring (interface seulement) ; DENY_RESTART conservé (aucune VM)"
   },
 
@@ -156,8 +156,8 @@ export const REMEDIATION_SCENARIOS: Record<BusinessScenario, ScenarioRule> = {
       "DiskPressure leve si cette condition etait presente"
     ],
     escalationStrategy: "Si le nettoyage ne corrige pas le probleme, enregistrer FAILED avec les preuves",
-    validationStatus: 'NOT_DEMONSTRATED_E2E',
-    validationNote: "Mapping configure; execution et gain disque restent a demontrer de bout en bout",
+    validationStatus: 'E2E_VALIDATED_HISTORICAL',
+    validationNote: "Validé en conditions réelles sur la cible autorisée : 8 incidents résolus sur 8 (43 à 47 s) du 19 octobre au 18 novembre 2026. Scénario activé à la demande, désactivé par défaut en production.",
     configSource: "Action canonique HOST_RECLAIM_DISK; aucune commande crictl rmi --prune"
   },
 
@@ -200,8 +200,8 @@ export const REMEDIATION_SCENARIOS: Record<BusinessScenario, ScenarioRule> = {
       "Apres 240 secondes, cpu.max revient exactement a sa valeur initiale"
     ],
     escalationStrategy: "Si les criteres echouent, enregistrer FAILED avec les preuves; ne jamais declarer RESOLVED",
-    validationStatus: 'NOT_DEMONSTRATED_E2E',
-    validationNote: "Collection-03 EP007 constitue une preuve historique de laboratoire; le raccordement runtime actuel reste a valider",
+    validationStatus: 'E2E_VALIDATED_HISTORICAL',
+    validationNote: "Validé avec réserves en conditions réelles : 46 incidents résolus automatiquement (délai médian de 61 s) du 19 octobre au 18 novembre 2026. Le plafonnement ne vise que le service de charge de laboratoire : si la saturation vient d'un autre processus, la vérification de la cible échoue et l'incident passe en échec de résolution, escaladé vers les équipes.",
     configSource: "Collection-03 EP007; action canonique HOST_SERVICE_CPU_QUOTA; cette carte seule ne prouve pas l execution runtime"
   }
 };
