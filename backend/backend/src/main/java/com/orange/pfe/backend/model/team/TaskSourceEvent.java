@@ -10,5 +10,7 @@ public enum TaskSourceEvent {
     /** Maintenance suspendue à cause de l'incident : suivre l'incident jusqu'à sa résolution. */
     FOLLOW_UP,
     /** Incident résolu : reprendre la maintenance suspendue. */
-    RESUME
+    RESUME,
+    /** Remédiation automatique échouée : tâche corrective SANS équipe, que les équipes se répartissent à la main. */
+    CORRECTIVE
 }

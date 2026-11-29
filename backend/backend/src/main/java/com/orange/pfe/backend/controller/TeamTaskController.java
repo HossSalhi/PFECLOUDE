@@ -1,6 +1,7 @@
 package com.orange.pfe.backend.controller;
 
 import com.orange.pfe.backend.dto.team.TeamRequests.TaskAssignRequest;
+import com.orange.pfe.backend.dto.team.TeamRequests.TaskClaimRequest;
 import com.orange.pfe.backend.dto.team.TeamRequests.TaskRequest;
 import com.orange.pfe.backend.dto.team.TeamRequests.TaskStatusRequest;
 import com.orange.pfe.backend.dto.team.TeamResponses.TaskResponse;
@@ -90,6 +91,25 @@ public class TeamTaskController {
     public TaskResponse assign(@AuthenticationPrincipal AppUser actor, @PathVariable Long id,
                                @RequestBody TaskAssignRequest request) {
         return taskService.assign(actor, id, request.assigneeId());
+    }
+
+    @Operation(summary = "Tâches correctives d'incident encore sans équipe (à répartir entre les équipes)")
+    @GetMapping("/to-dispatch")
+    public java.util.List<TaskResponse> toDispatch(@AuthenticationPrincipal AppUser actor) {
+        return taskService.toDispatch(actor);
+    }
+
+    @Operation(summary = "Une équipe prend en charge une tâche corrective non répartie")
+    @PostMapping("/{id}/claim")
+    public TaskResponse claim(@AuthenticationPrincipal AppUser actor, @PathVariable Long id,
+                              @RequestBody TaskClaimRequest request) {
+        return taskService.claim(actor, id, request.teamId());
+    }
+
+    @Operation(summary = "L'équipe rend une tâche corrective non démarrée (retour dans la liste à répartir)")
+    @PostMapping("/{id}/release")
+    public TaskResponse release(@AuthenticationPrincipal AppUser actor, @PathVariable Long id) {
+        return taskService.release(actor, id);
     }
 
     @Operation(summary = "Modifier le statut d'une tâche (son responsable peut le faire pour ses propres tâches)")

@@ -35,4 +35,7 @@ public final class TeamRequests {
 
     /** {@code assigneeId} nul = retirer l'affectation. */
     public record TaskAssignRequest(Long assigneeId) {}
+
+    /** Équipe qui prend en charge une tâche corrective non répartie. */
+    public record TaskClaimRequest(Long teamId) {}
 }

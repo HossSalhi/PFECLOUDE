@@ -13,7 +13,7 @@ export interface Page<T> {
 // ── Routage incident → équipe (maintenance en cours) ─────────────────────────
 export type RoutingDecision = 'CONTINUE' | 'PAUSE';
 export type RoutingState = 'NONE' | 'AWAITING_DECISION' | 'CONTINUED' | 'PAUSED' | 'AWAITING_RESUME' | 'RESUMED';
-export type TaskSourceEvent = 'DECISION' | 'FOLLOW_UP' | 'RESUME';
+export type TaskSourceEvent = 'DECISION' | 'FOLLOW_UP' | 'RESUME' | 'CORRECTIVE';
 
 export const ROUTING_STATE_LABELS: Record<RoutingState, string> = {
   NONE: 'Aucun routage',

@@ -35,6 +35,24 @@
       </div>
     }
 
+    @if (toDispatch.length > 0) {
+      <div class="stat-tile" style="margin:12px 0;padding:12px 16px;text-align:left">
+        <div class="stat-label"><i class="fas fa-people-arrows"></i> À répartir entre les équipes ({{ toDispatch.length }})</div>
+        <p class="text-small">Remédiation automatique échouée : la tâche a été créée automatiquement ; chaque équipe choisit ce qu'elle prend en charge.</p>
+        @for (d of toDispatch; track d.id) {
+          <div style="display:flex;gap:8px;align-items:center;flex-wrap:wrap;margin-top:6px">
+            <span class="text-strong">{{ d.title }}</span>
+            <span class="badge" [ngClass]="'pr-' + d.priority.toLowerCase()">{{ priorityLabels[d.priority] }}</span>
+            <select class="filter-select" style="padding:4px 8px;font-size:12px" [(ngModel)]="claimTeam[d.id]">
+              <option [ngValue]="null">Équipe…</option>
+              @for (tm of teams; track tm.id) { <option [ngValue]="tm.id">{{ tm.name }}</option> }
+            </select>
+            <button class="btn-primary" [disabled]="busy" (click)="claim(d)"><i class="fas fa-hand"></i> Prendre en charge</button>
+          </div>
+        }
+      </div>
+    }
+
     <!-- Filtres -->
     <div class="filters-bar">
       <div class="search-wrap">
@@ -109,6 +127,9 @@
                   <button class="btn-icon btn-view" title="Détail" (click)="selected = t"><i class="fas fa-eye"></i></button>
                   @if (canUpdate && isOpen(t)) {
                     <button class="btn-icon btn-edit" title="Modifier" (click)="openEdit(t)"><i class="fas fa-pen"></i></button>
+                  }
+                  @if (t.sourceEvent === 'CORRECTIVE' && t.status === 'TODO' && t.team) {
+                    <button class="btn-icon btn-warn" title="Rendre la tâche (retour dans la liste à répartir)" [disabled]="busy" (click)="release(t)"><i class="fas fa-rotate-left"></i></button>
                   }
                   @if (canAssign && isOpen(t) && t.team) {
                     <button class="btn-icon btn-warn" title="Affecter" (click)="openAssign(t)"><i class="fas fa-user-check"></i></button>

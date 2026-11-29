@@ -79,6 +79,21 @@ export class TeamService {
     return this.http.get<TaskSummary>(`${this.tasksUrl}/summary`, { params: toParams({ teamId, mine }) });
   }
 
+  /** Tâches correctives d'incident encore sans équipe : les équipes se les répartissent. */
+  toDispatchTasks(): Observable<TeamTask[]> {
+    return this.http.get<TeamTask[]>(`${this.tasksUrl}/to-dispatch`);
+  }
+
+  /** Une équipe prend en charge une tâche corrective non répartie. */
+  claimTask(id: number, teamId: number): Observable<TeamTask> {
+    return this.http.post<TeamTask>(`${this.tasksUrl}/${id}/claim`, { teamId });
+  }
+
+  /** L'équipe rend une tâche corrective non démarrée. */
+  releaseTask(id: number): Observable<TeamTask> {
+    return this.http.post<TeamTask>(`${this.tasksUrl}/${id}/release`, {});
+  }
+
   getTask(id: number): Observable<TeamTask> {
     return this.http.get<TeamTask>(`${this.tasksUrl}/${id}`);
   }

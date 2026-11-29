@@ -74,6 +74,9 @@ export class TeamTasksComponent implements OnInit {
 
   readonly statusLabels = TASK_STATUS_LABELS;
   readonly priorityLabels = TASK_PRIORITY_LABELS;
+  /** Tâches correctives sans équipe (échec de remédiation) et équipe choisie pour chacune. */
+  toDispatch: TeamTask[] = [];
+  claimTeam: Record<number, number | null> = {};
   readonly statuses = Object.keys(TASK_STATUS_LABELS) as TaskStatus[];
   readonly priorities = Object.keys(TASK_PRIORITY_LABELS) as TaskPriority[];
 
@@ -112,9 +115,35 @@ export class TeamTasksComponent implements OnInit {
       next: p => { this.items = p.content; this.total = p.totalElements; this.loading = false; },
       error: e => { this.error = errorMessage(e, 'Impossible de charger les tâches.'); this.loading = false; }
     });
+    this.loadDispatch();
     this.service.taskSummary(this.filters.teamId, this.filters.mine).subscribe({
       next: s => this.summary = s,
       error: () => this.summary = null
+    });
+  }
+
+  loadDispatch(): void {
+    this.service.toDispatchTasks().subscribe({ next: l => this.toDispatch = l, error: () => this.toDispatch = [] });
+  }
+
+  /** Décision humaine : l'équipe choisie prend la tâche (le Backend vérifie qu'on en fait partie). */
+  claim(t: TeamTask): void {
+    const teamId = this.claimTeam[t.id];
+    if (!teamId) { this.error = 'Choisissez l’équipe qui prend la tâche en charge.'; return; }
+    this.busy = true;
+    this.error = '';
+    this.service.claimTask(t.id, teamId).subscribe({
+      next: u => { this.busy = false; this.flash(`« ${u.title} » prise en charge par ${u.team?.name ?? 'l’équipe'}.`); this.load(); },
+      error: e => { this.busy = false; this.load(); this.error = errorMessage(e); }
+    });
+  }
+
+  release(t: TeamTask): void {
+    this.busy = true;
+    this.error = '';
+    this.service.releaseTask(t.id).subscribe({
+      next: u => { this.busy = false; this.flash(`« ${u.title} » rendue : à répartir de nouveau.`); this.load(); },
+      error: e => { this.busy = false; this.load(); this.error = errorMessage(e); }
     });
   }
 

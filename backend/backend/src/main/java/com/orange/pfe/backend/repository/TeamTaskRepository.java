@@ -15,6 +15,9 @@ public interface TeamTaskRepository extends JpaRepository<TeamTask, Long> {
 
     long countByTeamId(Long teamId);
 
+    /** Tâches d'une étape donnée encore sans équipe et au statut donné (ex. correctives à répartir). */
+    List<TeamTask> findBySourceEventAndTeamIsNullAndStatusOrderByIdDesc(TaskSourceEvent sourceEvent, TaskStatus status);
+
     /** Tâches automatiques du routage incident → équipe (idempotence : une par incident et par étape). */
     boolean existsBySourceIncidentIdAndSourceEvent(Long sourceIncidentId, TaskSourceEvent sourceEvent);
 

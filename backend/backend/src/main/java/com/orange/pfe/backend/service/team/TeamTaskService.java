@@ -12,6 +12,7 @@ import com.orange.pfe.backend.model.audit.AuditModule;
 import com.orange.pfe.backend.model.audit.AuditResult;
 import com.orange.pfe.backend.model.team.TaskPriority;
 import com.orange.pfe.backend.model.team.TaskStatus;
+import com.orange.pfe.backend.model.team.TaskSourceEvent;
 import com.orange.pfe.backend.model.team.Team;
 import com.orange.pfe.backend.model.team.TeamTask;
 import com.orange.pfe.backend.model.user.AppUser;
@@ -185,6 +186,81 @@ public class TeamTaskService {
                 .oldValues(single("assignee", oldAssignee))
                 .newValues(single("assignee", assignee == null ? null : assignee.getUsername())));
         return toResponse(task);
+    }
+
+    /** Tâches correctives encore sans équipe : la liste que les équipes se répartissent. */
+    @Transactional(readOnly = true)
+    public List<TaskResponse> toDispatch(AppUser actor) {
+        access.require(actor, OrgPermission.TASKS_VIEW);
+        return taskRepository.findBySourceEventAndTeamIsNullAndStatusOrderByIdDesc(
+                TaskSourceEvent.CORRECTIVE, TaskStatus.TODO).stream().map(this::toResponse).toList();
+    }
+
+    /**
+     * Une équipe prend en charge une tâche corrective non répartie. Décision humaine : seul un membre ou le chef de
+     * l'équipe (ou un gestionnaire des affectations) peut engager l'équipe ; premier arrivé, premier servi.
+     */
+    @Transactional
+    public TaskResponse claim(AppUser actor, Long id, Long teamId) {
+        access.requireUser(actor);
+        TeamTask task = getOrThrow(id);
+        requireDispatchable(task);
+        if (task.getTeam() != null) {
+            throw new IllegalStateException("Cette tâche est déjà prise en charge par l'équipe « "
+                    + task.getTeam().getName() + " »");
+        }
+        Team team = requireActiveTeam(teamId);
+        boolean lead = team.getLead() != null && team.getLead().getId().equals(actor.getId());
+        boolean member = memberRepository.existsByTeamIdAndUserId(team.getId(), actor.getId());
+        if (!lead && !member && !access.has(actor, OrgPermission.TASKS_ASSIGN)) {
+            recordDenied(actor, task, "Seul un membre de l'équipe peut l'engager sur une tâche");
+            throw new AccessDeniedException("Vous n'appartenez pas à l'équipe « " + team.getName() + " »");
+        }
+        task.setTeam(team);
+        task = taskRepository.save(task);
+        audit.record(AuditEvent.of(AuditModule.TASKS, AuditAction.ASSIGN).actor(actor)
+                .object("TeamTask", id)
+                .summary("L'équipe « " + team.getName() + " » prend en charge la tâche « " + task.getTitle() + " »")
+                .oldValues(single("team", null)).newValues(single("team", team.getName())));
+        return toResponse(task);
+    }
+
+    /** L'équipe rend la tâche (avant démarrage) : elle retourne dans la liste à répartir. */
+    @Transactional
+    public TaskResponse release(AppUser actor, Long id) {
+        access.requireUser(actor);
+        TeamTask task = getOrThrow(id);
+        requireDispatchable(task);
+        Team team = task.getTeam();
+        if (team == null) {
+            throw new IllegalStateException("Cette tâche n'est affectée à aucune équipe");
+        }
+        if (task.getStatus() != TaskStatus.TODO) {
+            throw new IllegalStateException("Seule une tâche non démarrée peut être rendue");
+        }
+        boolean lead = team.getLead() != null && team.getLead().getId().equals(actor.getId());
+        if (!lead && !access.has(actor, OrgPermission.TASKS_ASSIGN)) {
+            recordDenied(actor, task, "Seul le chef de l'équipe peut rendre une tâche");
+            throw new AccessDeniedException("Seul le chef de l'équipe « " + team.getName() + " » peut rendre la tâche");
+        }
+        String old = team.getName();
+        task.setTeam(null);
+        task.setAssignee(null);
+        task = taskRepository.save(task);
+        audit.record(AuditEvent.of(AuditModule.TASKS, AuditAction.ASSIGN).actor(actor)
+                .object("TeamTask", id)
+                .summary("L'équipe « " + old + " » rend la tâche « " + task.getTitle() + " » : à répartir de nouveau")
+                .oldValues(single("team", old)).newValues(single("team", null)));
+        return toResponse(task);
+    }
+
+    private static void requireDispatchable(TeamTask task) {
+        if (task.getSourceEvent() != TaskSourceEvent.CORRECTIVE) {
+            throw new IllegalStateException("Seules les tâches correctives d'incident se répartissent entre équipes");
+        }
+        if (task.getStatus().isClosed()) {
+            throw new IllegalStateException("Une tâche terminée ou annulée ne peut plus être répartie");
+        }
     }
 
     @Transactional
