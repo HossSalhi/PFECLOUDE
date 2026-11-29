@@ -39,7 +39,9 @@ GRANT  SELECT, INSERT ON TABLE telemetry_analysis_run TO :"app_role";
 
 REVOKE ALL ON SEQUENCE telemetry_analysis_run_id_seq FROM PUBLIC;
 REVOKE ALL ON SEQUENCE telemetry_analysis_run_id_seq FROM :"app_role";
-GRANT  USAGE ON SEQUENCE telemetry_analysis_run_id_seq TO :"app_role";
+-- SELECT est nécessaire : pg_dump lit last_value de chaque séquence (sans lui, la sauvegarde nocturne échoue : « permission
+-- denied for sequence »). Lire une séquence ne permet ni de modifier ni de supprimer une ligne de l'historique.
+GRANT  USAGE, SELECT ON SEQUENCE telemetry_analysis_run_id_seq TO :"app_role";
 
 -- La fonction vit dans un schéma dédié que l'application ne possède pas : dans « public », DROP SCHEMA public CASCADE l'emporterait
 -- avec le déclencheur d'événement, et la protection disparaîtrait au moment où elle sert.
