@@ -100,6 +100,8 @@ jobs:
         run: docker build -t "${{ steps.ref.outputs.ref }}" .
 
       - name: Vulnerability scan (rapport, non bloquant)
+        # Rapport informatif : une indisponibilité de la base de vulnérabilités ne doit pas bloquer la livraison.
+        continue-on-error: true
         uses: aquasecurity/trivy-action@v0.33.1
         with:
           image-ref: ${{ steps.ref.outputs.ref }}
