@@ -1,6 +1,6 @@
 name: Backend CI
 
-# Intégration continue du backend Spring Boot : compilation et tests (PostgreSQL de service),
+# Intégration continue du backend Spring Boot : compilation et tests (base H2 en mémoire, comme en local),
 # puis (sur main uniquement) construction de l'image avec Jib, SANS démon Docker et SANS registre,
 # analyse de vulnérabilités et export en archive pour le déploiement (voir docs/CI-CD.md).
 
@@ -38,21 +38,6 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 40
 
-    services:
-      postgres:
-        image: postgres:16
-        env:
-          POSTGRES_DB: pfe_db
-          POSTGRES_USER: postgres
-          POSTGRES_PASSWORD: postgres
-        ports:
-          - 5432:5432
-        options: >-
-          --health-cmd pg_isready
-          --health-interval 10s
-          --health-timeout 5s
-          --health-retries 5
-
     steps:
       - uses: actions/checkout@v4
 
@@ -65,9 +50,6 @@ jobs:
 
       - name: Build & run tests
         env:
-          SPRING_DATASOURCE_URL: jdbc:postgresql://localhost:5432/pfe_db
-          SPRING_DATASOURCE_USERNAME: postgres
-          SPRING_DATASOURCE_PASSWORD: postgres
           CAMUNDA_ENABLED: "false"
           AIOPS_POLLING_ENABLED: "false"
           INFRA_HEALTH_ENABLED: "false"
