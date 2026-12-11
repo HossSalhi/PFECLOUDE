@@ -9,7 +9,8 @@
 ARG BUILD_MODE=full
 
 # ---- Stage 1: build Angular dist ------------------------------------------------
-FROM node:20-alpine AS build
+# Angular 22 exige Node ^22.22.3 || ^24.15.0 (package-lock.json) : Node 20 ne convient plus.
+FROM node:24-alpine AS build
 WORKDIR /app
 
 # Install deps separately so the layer caches when only sources change

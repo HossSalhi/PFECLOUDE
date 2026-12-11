@@ -15,11 +15,13 @@
 #
 set -euo pipefail
 
-RUNNER_VERSION="2.317.0"
+# Dernière version du runner (une version trop ancienne est refusée par GitHub) ; surchargeable : RUNNER_VERSION=x.y.z
+RUNNER_VERSION="${RUNNER_VERSION:-$(curl -fsSL https://api.github.com/repos/actions/runner/releases/latest | grep -m1 '"tag_name"' | sed -E 's/.*"v([0-9.]+)".*/\1/')}"
+[[ "$RUNNER_VERSION" =~ ^[0-9]+\.[0-9]+\.[0-9]+$ ]] || { echo "Version du runner introuvable (réseau ?)" >&2; exit 1; }
 RUNNER_USER="${RUNNER_USER:-kube}"
 RUNNER_DIR="/opt/actions-runner"
 RUNNER_NAME="${RUNNER_NAME:-kubernetes-master}"
-RUNNER_LABELS="self-hosted,linux,x64,kubernetes-master"
+RUNNER_LABELS="self-hosted,linux,x64,kubernetes-master"   # cd.yml cible [self-hosted, kubernetes-master]
 SERVICE_NAME="github-runner"
 
 # ── Collect config ───────────────────────────────────────────────────────────

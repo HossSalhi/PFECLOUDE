@@ -1,0 +1,96 @@
+name: CD (déploiement HELIOS)
+
+# Déploiement continu : se déclenche quand « Backend CI » ou « Frontend CI » réussit sur main,
+# ou à la main (workflow_dispatch). Il s'exécute sur un runner AUTO-HÉBERGÉ installé dans le réseau
+# du laboratoire (étiquette « kubernetes-master ») : le runner appelle GitHub, aucun port entrant.
+#
+# Garde-fou : l'environnement « production » doit être configuré dans GitHub (Settings > Environments)
+# avec des relecteurs obligatoires. Rien n'est déployé tant qu'un humain n'a pas approuvé.
+# Mise en place : voir docs/CI-CD.md.
+
+on:
+  workflow_run:
+    workflows: ["Backend CI", "Frontend CI"]
+    types: [completed]
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      component:
+        description: "Composant à déployer"
+        required: true
+        type: choice
+        options: [backend, frontend]
+      run_id:
+        description: "Identifiant du run CI contenant l'image (Actions > run > URL)"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cd-${{ github.event.inputs.component || github.event.workflow_run.name }}
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Déployer sur le cluster
+    runs-on: [self-hosted, kubernetes-master]
+    timeout-minutes: 30
+    environment: production
+    if: >-
+      github.event_name == 'workflow_dispatch' ||
+      (github.event.workflow_run.conclusion == 'success' && github.event.workflow_run.event == 'push')
+
+    steps:
+      - name: Resolve component and run
+        id: ctx
+        env:
+          INPUT_COMPONENT: ${{ github.event.inputs.component }}
+          INPUT_RUN_ID: ${{ github.event.inputs.run_id }}
+          WR_NAME: ${{ github.event.workflow_run.name }}
+          WR_ID: ${{ github.event.workflow_run.id }}
+        run: |
+          if [ "${{ github.event_name }}" = "workflow_dispatch" ]; then
+            component="$INPUT_COMPONENT"; run_id="$INPUT_RUN_ID"
+          else
+            case "$WR_NAME" in
+              "Backend CI")  component=backend ;;
+              "Frontend CI") component=frontend ;;
+              *) echo "workflow inattendu : $WR_NAME"; exit 1 ;;
+            esac
+            run_id="$WR_ID"
+          fi
+          [[ "$component" =~ ^(backend|frontend)$ ]] || { echo "composant invalide"; exit 1; }
+          [[ "$run_id" =~ ^[0-9]+$ ]] || { echo "run_id invalide"; exit 1; }
+          echo "component=$component" >> "$GITHUB_OUTPUT"
+          echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
+
+      - uses: actions/checkout@v4
+        with:
+          # Le script de déploiement vient du dépôt, à la version exacte qui a produit l'image.
+          ref: ${{ github.event.workflow_run.head_sha || github.sha }}
+
+      - name: Download image archive
+        uses: actions/download-artifact@v4
+        with:
+          name: image-${{ steps.ctx.outputs.component }}
+          run-id: ${{ steps.ctx.outputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/image
+
+      - name: Deploy
+        env:
+          COMPONENT: ${{ steps.ctx.outputs.component }}
+          # Mot de passe sudo des nœuds (secret du dépôt) ; absent = sudo sans mot de passe pour ctr.
+          SUDO_PASS: ${{ secrets.NODE_SUDO_PASS }}
+        run: |
+          IMAGE_REF="$(cat "${{ runner.temp }}/image/image-ref.txt")"
+          export IMAGE_REF
+          export IMAGE_TAR="$(ls "${{ runner.temp }}"/image/*.tar | head -n 1)"
+          bash scripts/ci/deploy-k8s.sh
+
+      - name: Cleanup
+        if: always()
+        run: rm -rf "${{ runner.temp }}/image"
