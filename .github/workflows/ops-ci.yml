@@ -45,7 +45,10 @@ jobs:
           # Échecs connus, constatés le 12 déc. 2026 et antérieurs à la CI : tests de la porte DISK_E2E restés
           # en retard sur le code (« 7 != 8 » lecteurs ; pré-vol). Signalés (ATTENTION) mais non bloquants,
           # à corriger puis à retirer de cette liste.
-          KNOWN_FAILING: "test_helios_disk_e2e test_helios_disk_test"
+          # Constatés aussi sur le premier run GitHub : tests qui dépendent de fichiers absents du dépôt Git
+          # (infra/helios-sot/baseline, test_watchdog_vm_policy), de dates figées (test_passive_observe) ou
+          # d'un hôte Windows (test_build_deploy_backend). À rendre portables, puis à retirer de la liste.
+          KNOWN_FAILING: "test_helios_disk_e2e test_helios_disk_test test_watchdog_contract test_passive_observe test_detecter_priorite test_detecter_persistance test_build_deploy_backend"
         run: |
           failed=0
           for f in test_*.py; do

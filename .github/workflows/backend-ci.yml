@@ -72,7 +72,18 @@ jobs:
           AIOPS_POLLING_ENABLED: "false"
           INFRA_HEALTH_ENABLED: "false"
           NOTIFICATION_WEBHOOK_ENABLED: "false"
-        run: bash mvnw clean verify -B
+          TZ: Africa/Tunis
+        shell: bash
+        run: |
+          set +e
+          bash mvnw clean verify -B 2>&1 | tee /tmp/mvn.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            # Résumé en annotation : lisible dans l'onglet du run sans télécharger les journaux.
+            summary=$(grep -a -E "^\[ERROR\] +(Failures|Errors|Tests run:.*(Failures: [1-9]|Errors: [1-9])|[A-Za-z0-9_.]+(Test|Tests|IT)\.[A-Za-z0-9_]+)|BUILD FAILURE|COMPILATION ERROR|Could not|ERROR\] .*\.java" /tmp/mvn.log | head -n 14 | cut -c1-220 | tr '\n' ' ' | cut -c1-2800)
+            echo "::error title=mvn verify (code $rc)::${summary:-voir les journaux}"
+          fi
+          exit "$rc"
 
       - name: Upload test results
         if: always()
