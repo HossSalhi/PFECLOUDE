@@ -38,7 +38,8 @@ describe('TeamTasksComponent', () => {
 
   beforeEach(() => {
     service = jasmine.createSpyObj<TeamService>('TeamService',
-      ['listTeams', 'listTasks', 'taskSummary', 'members', 'createTask', 'updateTask', 'assignTask', 'changeTaskStatus']);
+      ['listTeams', 'listTasks', 'taskSummary', 'members', 'createTask', 'updateTask', 'assignTask', 'changeTaskStatus', 'toDispatchTasks']);
+    service.toDispatchTasks.and.returnValue(of([]));
     perms = new FakePerms();
     service.listTeams.and.returnValue(of([]));
     service.listTasks.and.returnValue(of(pageOf([task()])));

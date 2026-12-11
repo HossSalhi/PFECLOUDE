@@ -33,7 +33,8 @@ describe('TeamTasksComponent — statut réservé au chef d\'équipe', () => {
   const empty: Page<TeamTask> = { content: [], totalElements: 0, totalPages: 1, number: 0, size: 15 };
 
   function create(user: string, ...granted: string[]): void {
-    const service = jasmine.createSpyObj<TeamService>('TeamService', ['listTasks', 'taskSummary', 'listTeams', 'changeTaskStatus']);
+    const service = jasmine.createSpyObj<TeamService>('TeamService', ['listTasks', 'taskSummary', 'listTeams', 'changeTaskStatus', 'toDispatchTasks']);
+    service.toDispatchTasks.and.returnValue(of([]));
     service.listTasks.and.returnValue(of(empty));
     service.taskSummary.and.returnValue(of(null as any));
     service.listTeams.and.returnValue(of([]));
