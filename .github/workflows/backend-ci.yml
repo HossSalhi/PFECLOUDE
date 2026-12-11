@@ -107,7 +107,7 @@ jobs:
           -Djib.to.image=${{ steps.ref.outputs.ref }}
 
       - name: Vulnerability scan (rapport, non bloquant)
-        uses: aquasecurity/trivy-action@0.28.0
+        uses: aquasecurity/trivy-action@v0.33.1
         with:
           input: backend/backend/target/jib-image.tar
           severity: CRITICAL,HIGH
