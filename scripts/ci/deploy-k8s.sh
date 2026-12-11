@@ -19,6 +19,8 @@
 #   DRY_RUN=1  affiche les commandes sans rien exécuter
 # =============================================================================
 set -euo pipefail
+# Toute erreur non gérée apparaît comme annotation du run GitHub (lisible sans télécharger les journaux).
+trap 'echo "::error title=deploy-k8s.sh::échec à la ligne $LINENO (code $?)"' ERR
 
 COMPONENT="${COMPONENT:?COMPONENT (backend|frontend) requis}"
 IMAGE_TAR="${IMAGE_TAR:?IMAGE_TAR requis}"
@@ -60,10 +62,25 @@ remote_sudo_ctr() { # $1 = nœud
 
 [ "$DRY_RUN" = "1" ] || [ -s "$IMAGE_TAR" ] || { log "archive absente ou vide : $IMAGE_TAR"; exit 1; }
 
+is_local() { [[ " $(hostname -I 2>/dev/null) " == *" $1 "* ]]; }
+
+local_import() { # nœud sur lequel s'exécute le runner : import direct, sans SSH vers soi-même
+  if [ "$DRY_RUN" = "1" ]; then echo "DRY_RUN> sudo -n ctr -n k8s.io images import $IMAGE_TAR (local)"; return 0; fi
+  if [ -n "${SUDO_PASS:-}" ]; then
+    printf '%s\n' "$SUDO_PASS" | sudo -S ctr -n k8s.io images import "$IMAGE_TAR" 2>&1 | grep -i -E "unpacking|error" || true
+  else
+    sudo -n ctr -n k8s.io images import "$IMAGE_TAR" 2>&1 | grep -i -E "unpacking|error" || true
+  fi
+}
+
 log "1) Import de $IMAGE_REF sur les nœuds : $NODES"
 for node in $NODES; do
-  run scp "${SSH_OPTS[@]}" "$IMAGE_TAR" "${SSH_USER}@${node}:/tmp/${COMPONENT}-image.tar"
-  remote_sudo_ctr "$node"
+  if is_local "$node"; then
+    local_import
+  else
+    run scp "${SSH_OPTS[@]}" "$IMAGE_TAR" "${SSH_USER}@${node}:/tmp/${COMPONENT}-image.tar"
+    remote_sudo_ctr "$node"
+  fi
 done
 
 log "2) Image actuelle (pour le retour arrière)"
