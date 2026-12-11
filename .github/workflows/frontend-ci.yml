@@ -52,12 +52,17 @@ jobs:
         run: npx ng build --configuration production --no-progress
 
       - name: Test (headless)
-        run: >
-          npx ng test
-          --no-watch
-          --no-progress
-          --browsers ChromeHeadlessCI
-          --code-coverage
+        shell: bash
+        run: |
+          set +e
+          npx ng test --no-watch --no-progress --browsers ChromeHeadlessCI --code-coverage 2>&1 | tee /tmp/ng-test.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            # Résumé en annotation : lisible dans l'onglet du run sans télécharger les journaux.
+            summary=$(grep -E "FAILED|Error|ERROR|Executed [0-9]+ of|Cannot|not found|No binary" /tmp/ng-test.log | tail -n 12 | tr '\n' ' ' | cut -c1-1500)
+            echo "::error title=ng test (code $rc)::${summary:-voir les journaux}"
+          fi
+          exit "$rc"
 
       - name: Upload coverage report
         if: always()

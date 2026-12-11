@@ -57,6 +57,7 @@ jobs:
             else
               echo "ECHEC     $mod"
               tail -n 25 "/tmp/${mod}.log"
+              echo "::error title=${mod}::$(grep -E '^(FAIL|ERROR|[A-Za-z]*Error)' "/tmp/${mod}.log" | head -n 4 | tr '\n' ' ' | cut -c1-600)"
               failed=$((failed + 1))
             fi
           done
