@@ -7,7 +7,7 @@ Source : historique réel du dépôt (`git log`) et du workflow `cd.yml` (API Gi
 
 | Indicateur | Mesure | Détail et source |
 |---|---|---|
-| **Fréquence de déploiement** | 3 déploiements réussis le 12 décembre 2026 | CD `48905623557` (frontend, image défectueuse), `48906724631` (backend), `48922398462` (frontend corrigé). Un quatrième lancement, `48904427476`, a échoué et a été annulé automatiquement |
+| **Fréquence de déploiement** | 4 exécutions réussies du CD le 12 décembre 2026, dont 3 ont changé l'image du cluster | CD `48905623557` (frontend, image défectueuse), `48906724631` (backend), `48922398462` (frontend corrigé), et `48929571437` (même image que le précédent : aucun pod redémarré, utilisé pour éprouver le rapport de supervision). Le lancement `48904427476` a échoué et a été annulé automatiquement |
 | **Délai de mise en production** | Environ 5 minutes pour la correction de l'image du frontend | Fusion de la PR #16 à 03:55 (heure locale), déploiement démarré à 03:58 et terminé à 04:00. Inclut la CI de `main` (environ 3 minutes) et le déclenchement manuel |
 | **Taux d'échec des changements** | 2 déploiements sur 4 ont causé un problème | `48904427476` : sonde en échec, retour arrière automatique, sans effet visible. `48905623557` : exécution « réussie » mais image servant la page de nginx, détectée tardivement. Les deux premiers lancements automatiques (`48900669646`, `48900754275`) ont échoué avant tout déploiement (accès SSH) |
 | **Temps de rétablissement** | Non mesuré avec précision | Incident de l'image nginx : déploiement créé à 00:25 UTC, rétabli par `kubectl rollout undo` après la capture d'écran de l'utilisateur. L'heure exacte du rétablissement n'a pas été relevée ; l'ordre de grandeur est de plusieurs heures |
