@@ -47,10 +47,15 @@ log "3) Attente du déploiement"
 ok=1
 kubectl rollout status deploy/ai-gateway -n "$NS" --timeout=180s && ok=0
 if [ $ok -eq 0 ]; then
-  POD="$(kubectl get pods -n "$NS" -l app=ai-gateway -o jsonpath='{.items[0].metadata.name}')"
-  code="$(kubectl exec -n "$NS" "$POD" -- python -c "import urllib.request as u;print(u.urlopen(u.Request('http://127.0.0.1:8000/healthz',headers={'Host':'localhost'}),timeout=5).status)" 2>/dev/null || true)"
-  log "   santé interne de $POD : HTTP ${code:-aucune réponse}"
-  [ "$code" = "200" ] || ok=1
+  # Avec plusieurs répliques, la liste contient aussi d'anciens pods en cours d'arrêt : on ne teste QUE les pods
+  # de la nouvelle image qui ne sont pas en cours de suppression, et TOUS doivent répondre 200.
+  PODS="$(kubectl get pods -n "$NS" -l app=ai-gateway -o go-template='{{range .items}}{{if not .metadata.deletionTimestamp}}{{if eq (index .spec.containers 0).image "'"${IMAGE_REF}"'"}}{{.metadata.name}} {{end}}{{end}}{{end}}')"
+  [ -n "$PODS" ] || { log "   aucun pod de la nouvelle image"; ok=1; }
+  for POD in $PODS; do
+    code="$(kubectl exec -n "$NS" "$POD" -- python -c "import urllib.request as u;print(u.urlopen(u.Request('http://127.0.0.1:8000/healthz',headers={'Host':'localhost'}),timeout=5).status)" 2>/dev/null || true)"
+    log "   santé interne de $POD : HTTP ${code:-aucune réponse}"
+    [ "$code" = "200" ] || ok=1
+  done
 fi
 if [ $ok -eq 0 ]; then log "OK : ai-gateway déployée ($IMAGE_REF)"; kubectl get pods -n "$NS" -l app=ai-gateway -o wide; exit 0; fi
 
