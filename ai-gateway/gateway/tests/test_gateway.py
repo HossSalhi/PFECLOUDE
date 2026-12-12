@@ -244,3 +244,14 @@ class PseudonymizationEndpointTests(SimpleTestCase):
         with mock.patch.object(views, "_post_groq", return_value={"choices": []}):
             r = post_openai(self.client, {"messages": [{"role": "user", "content": "password=hunter2"}]})
         self.assertEqual(r.status_code, 200)
+
+
+class SensitiveTermsFromEnvTests(SimpleTestCase):
+    def test_extra_terms_are_added_to_defaults(self):
+        import importlib, os
+        from unittest import mock
+        from aigw import settings as s
+        with mock.patch.dict(os.environ, {"SENSITIVE_TERMS": " ClientX , ,TeamY "}):
+            s = importlib.reload(s)
+            self.assertEqual(s.SENSITIVE_TERMS, ["helios", "orange", "esprit", "pfe", "ClientX", "TeamY"])
+        importlib.reload(s)
