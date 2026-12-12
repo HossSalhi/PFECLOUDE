@@ -53,6 +53,23 @@ y déployer directement. Le pipeline est séparé en deux parties :
 Le script a rétabli l'ancienne image, le cluster est resté disponible (3 pods sur 3). La sonde a été corrigée (`127.0.0.1`),
 puis le déploiement suivant (`48905623557`) a réussi. Ce cas montre que le retour arrière et le diagnostic fonctionnent.
 
+**Une panne de CI détectée et traitée par le flux.** Après la fusion de la mise à jour `httpcore5-h2` (PR #1), la
+construction de l'image Jib a échoué sur `main` alors que les tests passaient. La cause n'était pas lisible sans les journaux
+bruts : la PR **#14** a fait afficher les erreurs en annotation. Le run suivant sur `main` était vert (image `image-backend`
+produite, 221 Mo) : il s'agissait d'une panne passagère, et pas d'un défaut de la dépendance. La mise à jour `bcpkix` (PR #5)
+a ensuite été fusionnée après CI verte, y compris l'image Jib.
+
+**Preuves du flux de travail (12 décembre 2026).**
+
+| Constat | Preuve |
+|---|---|
+| Pull requests fusionnées après CI verte | #10, #11, #14 ; mises à jour de dépendances #3, #1, #5 |
+| `main` protégée | Ruleset `protection-main` ; un push direct a été refusé par GitHub (`GH013 : Changes must be made through a pull request`) |
+| Version publiée | Tag annoté `v1.0.0` et release GitHub « HELIOS v1.0.0 » |
+| Mises à jour risquées bloquées par la CI | PR #9, #7, #8 (Angular, Karma) : CI frontend en échec, non fusionnées |
+| Sécurité | CodeQL actif, Dependabot (alertes et mises à jour de version), Dependency graph, blocage des secrets à l'envoi |
+| Planification | Tableau « HELIOS - suivi » et issues créées avec les modèles du dépôt |
+
 ## 5. Démarche DevOps
 
 | Phase | Mise en œuvre |
