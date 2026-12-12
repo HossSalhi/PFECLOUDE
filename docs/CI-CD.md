@@ -97,7 +97,7 @@ manquait ; surcharge PostgreSQL retirée du workflow backend (les tests utilisen
 | Version affichée du frontend | Corrigée par la PR #10 : le tag de l'image CI indique désormais `1.11.0` |
 | Sonde de santé du CD | Code HTTP 200 pour le frontend et le backend ; pour le frontend, le contenu de la page est aussi contrôlé depuis la PR #18. Le contenu des réponses du backend n'est pas contrôlé (seul `/actuator/health` est interrogé) |
 | Actions GitHub sur Node 20 | Avertissements de dépréciation pour `checkout`, `setup-*`, `download-artifact` ; aucun effet aujourd'hui |
-| Surveillance après déploiement | Prometheus, Grafana et le détecteur HELIOS existent, mais ne sont pas reliés au pipeline |
+| Surveillance après déploiement | Depuis la PR de cette branche, le CD ajoute une étape non bloquante qui relève dans Prometheus (`192.168.148.160:9090`) les réplicas disponibles et les cibles actives, et les écrit dans le résumé du run. Elle ne déclenche aucun retour arrière : c'est un rapport. Le bloc a été testé en lecture seule sur le nœud du runner (3/3 réplicas, 24 cibles actives, 1 inactive : Loki), mais **n'a pas encore tourné dans un vrai run du CD** |
 | Un seul runner | Le runner est sur le nœud maître `.153` : si ce nœud est arrêté, le CD est indisponible (la CI ne l'est pas) |
 
 ## Formulation pour le rapport et la soutenance

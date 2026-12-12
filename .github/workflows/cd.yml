@@ -88,6 +88,31 @@ jobs:
           export IMAGE_TAR="$(ls "${{ runner.temp }}"/image/*.tar | head -n 1)"
           bash scripts/ci/deploy-k8s.sh
 
+      # Boucle de retour : après un déploiement réussi, relever l'état vu par la supervision (Prometheus).
+      # Rapport informatif et non bloquant : il n'annule rien, il laisse une trace dans le résumé du run.
+      - name: Post-deploy monitoring report (non bloquant)
+        if: success()
+        continue-on-error: true
+        env:
+          COMPONENT: ${{ steps.ctx.outputs.component }}
+          PROM: ${{ vars.PROMETHEUS_URL || 'http://192.168.148.160:9090' }}
+        run: |
+          sleep 30   # laisse à Prometheus le temps de collecter les nouveaux pods
+          q() { curl -s -m 8 --get --data-urlencode "query=$1" "$PROM/api/v1/query" \
+                | sed -n 's/.*"value":\[[0-9.]*,"\([^"]*\)"\].*/\1/p'; }
+          avail="$(q "kube_deployment_status_replicas_available{namespace=\"pfe\",deployment=\"$COMPONENT\"}")"
+          want="$(q "kube_deployment_spec_replicas{namespace=\"pfe\",deployment=\"$COMPONENT\"}")"
+          up="$(q 'count(up == 1)')"
+          down="$(q 'count(up == 0)')"
+          {
+            echo "### Supervision après déploiement : $COMPONENT"
+            echo "| Mesure (Prometheus) | Valeur |"
+            echo "|---|---|"
+            echo "| Réplicas disponibles / souhaités | ${avail:-n/a} / ${want:-n/a} |"
+            echo "| Cibles de supervision actives | ${up:-n/a} |"
+            echo "| Cibles de supervision inactives | ${down:-0} |"
+          } | tee -a "${GITHUB_STEP_SUMMARY:-/dev/null}"
+
       - name: Cleanup
         if: always()
         run: rm -rf "${{ runner.temp }}/image"
