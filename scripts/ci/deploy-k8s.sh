@@ -111,11 +111,12 @@ if [ $ok -eq 0 ] && [ "$DRY_RUN" != "1" ]; then
   if [ -z "$POD" ]; then
     ok=1; why="aucun pod de la nouvelle image"
   else
-    # Backend (image Temurin) : curl est présent. Frontend (nginx alpine) : seulement wget (BusyBox).
+    # curl est présent dans les deux images. 127.0.0.1 et non localhost : dans le conteneur,
+    # localhost résout en IPv6 (::1) alors que nginx n'écoute qu'en IPv4 (« Connection refused »).
     if [ "$COMPONENT" = "backend" ]; then
-      PROBE="curl -s -m 8 -o /dev/null -w '%{http_code}' http://localhost:8080/actuator/health"
+      PROBE="curl -s -m 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/actuator/health"
     else
-      PROBE="wget -q -O /dev/null -S http://localhost:8080/ 2>&1 | awk '/HTTP\\//{print \$2; exit}'"
+      PROBE="curl -s -m 8 -o /dev/null -w '%{http_code}' http://127.0.0.1:8080/"
     fi
     code=""
     for _ in $(seq 1 12); do
