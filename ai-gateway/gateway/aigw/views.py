@@ -22,6 +22,10 @@ _calls = defaultdict(deque)
 def _authorized(request) -> bool:
     expected = settings.GATEWAY_TOKEN
     given = request.headers.get("X-Gateway-Token", "")
+    if not given:
+        # Format OpenAI : « Authorization: Bearer <jeton> » (utilisé par le backend, qui parle ce format).
+        auth = request.headers.get("Authorization", "")
+        given = auth[7:].strip() if auth.lower().startswith("bearer ") else ""
     # Passerelle sans jeton configuré = fermée (jamais ouverte par défaut).
     return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
 
@@ -105,3 +109,72 @@ def complete(request):
     if answer is None:
         return JsonResponse({"error": "AI unavailable"}, status=503)
     return JsonResponse({"answer": answer, "redactions": counts})
+
+
+def _post_groq(payload: dict) -> dict:
+    """Envoie la charge utile (déjà masquée) à Groq et renvoie le JSON de la réponse."""
+    req = urllib.request.Request(
+        settings.GROQ_URL, data=json.dumps(payload).encode(), method="POST",
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+                 "User-Agent": "helios-ai-gateway"})
+    with urllib.request.urlopen(req, timeout=settings.UPSTREAM_TIMEOUT_S) as resp:
+        return json.load(resp)
+
+
+@csrf_exempt  # NOSONAR  (serveur à serveur, jeton obligatoire : voir `complete`)
+@require_POST
+def chat_completions(request):
+    """Point d'entrée au format OpenAI `chat/completions` : le backend n'a qu'à changer d'adresse et de jeton."""
+    if not _authorized(request):
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    if not settings.GROQ_API_KEY:
+        return JsonResponse({"error": "gateway not configured"}, status=503)
+    caller = re.sub(r"[^A-Za-z0-9_.-]", "_", request.headers.get("X-Caller", "backend"))[:64]
+    if _rate_limited(caller):
+        return JsonResponse({"error": "rate limit exceeded"}, status=429)
+    try:
+        payload = json.loads(request.body or b"{}")
+        messages = payload["messages"]
+        if not isinstance(messages, list) or not messages:
+            raise ValueError("messages")
+    except (ValueError, KeyError, TypeError):
+        return JsonResponse({"error": "invalid request: 'messages' is required"}, status=400)
+    if sum(len(str(m.get("content", ""))) for m in messages if isinstance(m, dict)) > settings.MAX_INPUT_CHARS:
+        return JsonResponse({"error": "input too large"}, status=413)
+    model = payload.get("model") or settings.ALLOWED_MODELS[0]
+    if model not in settings.ALLOWED_MODELS:
+        return JsonResponse({"error": "model not allowed"}, status=400)
+
+    counts = {}
+    clean = []
+    for m in messages:
+        if not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant"):
+            return JsonResponse({"error": "invalid message"}, status=400)
+        text, c = redact(str(m.get("content", "")))
+        for k, v in c.items():
+            counts[k] = counts.get(k, 0) + v
+        clean.append({"role": m["role"], "content": text})
+
+    # Liste blanche de paramètres transmis : le reste de la charge utile est ignoré.
+    upstream = {"model": model, "messages": clean}
+    for key in ("temperature", "reasoning_effort"):
+        if key in payload:
+            upstream[key] = payload[key]
+    limit = payload.get("max_completion_tokens", payload.get("max_tokens", settings.MAX_OUTPUT_TOKENS))
+    upstream["max_completion_tokens"] = min(int(limit), settings.MAX_OUTPUT_TOKENS)
+
+    started = time.monotonic()
+    status, code, data = "ok", 200, None
+    try:
+        data = _post_groq(upstream)
+    except urllib.error.HTTPError as exc:
+        status, code = f"upstream_http_{exc.code}", (429 if exc.code == 429 else 502)
+    except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError):
+        status, code = "upstream_error", 503
+    audit.info(json.dumps({
+        "caller": caller, "model": model, "status": status, "redactions": counts, "endpoint": "chat_completions",
+        "input_sha256": hashlib.sha256(json.dumps(clean).encode()).hexdigest()[:16],
+        "latency_ms": int((time.monotonic() - started) * 1000)}))
+    if data is None:
+        return JsonResponse({"error": "AI unavailable"}, status=code)
+    return JsonResponse(data)
