@@ -67,12 +67,55 @@ jobs:
           fi
           exit "$rc"
 
+      # Résumé des tests réellement exécutés (rapports surefire) et de la couverture (JaCoCo) : informatif, non bloquant.
+      - name: Test and coverage summary
+        if: always()
+        continue-on-error: true
+        shell: bash
+        working-directory: backend/backend
+        run: |
+          tests=0; fail=0; err=0; skip=0
+          for f in target/surefire-reports/TEST-*.xml; do
+            [ -f "$f" ] || continue
+            head_line="$(grep -m1 -o '<testsuite [^>]*>' "$f")"
+            t=$(echo "$head_line" | sed -n 's/.* tests="\([0-9]*\)".*/\1/p')
+            fa=$(echo "$head_line" | sed -n 's/.* failures="\([0-9]*\)".*/\1/p')
+            er=$(echo "$head_line" | sed -n 's/.* errors="\([0-9]*\)".*/\1/p')
+            sk=$(echo "$head_line" | sed -n 's/.* skipped="\([0-9]*\)".*/\1/p')
+            tests=$((tests + ${t:-0})); fail=$((fail + ${fa:-0})); err=$((err + ${er:-0})); skip=$((skip + ${sk:-0}))
+          done
+          {
+            echo "### Tests backend (surefire)"
+            echo "| Exécutés | Échecs | Erreurs | Ignorés |"
+            echo "|---|---|---|---|"
+            echo "| $tests | $fail | $err | $skip |"
+            if [ -f target/site/jacoco/jacoco.csv ]; then
+              awk -F, 'NR>1 { im+=$4; ic+=$5; bm+=$6; bc+=$7; lm+=$8; lc+=$9 }
+                END { printf "\n### Couverture de code (JaCoCo)\n| Mesure | Couverte | Totale | Taux |\n|---|---|---|---|\n";
+                      printf "| Lignes | %d | %d | %.1f %% |\n", lc, lc+lm, (lc+lm>0 ? 100*lc/(lc+lm) : 0);
+                      printf "| Branches | %d | %d | %.1f %% |\n", bc, bc+bm, (bc+bm>0 ? 100*bc/(bc+bm) : 0);
+                      printf "| Instructions | %d | %d | %.1f %% |\n", ic, ic+im, (ic+im>0 ? 100*ic/(ic+im) : 0) }' target/site/jacoco/jacoco.csv
+            else
+              echo
+              echo "Rapport JaCoCo absent."
+            fi
+          } >> "$GITHUB_STEP_SUMMARY"
+
       - name: Upload test results
         if: always()
         uses: actions/upload-artifact@v4
         with:
           name: backend-test-results
           path: backend/backend/target/surefire-reports/
+          retention-days: 7
+          if-no-files-found: ignore
+
+      - name: Upload coverage report
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: backend-coverage
+          path: backend/backend/target/site/jacoco/
           retention-days: 7
           if-no-files-found: ignore
 
