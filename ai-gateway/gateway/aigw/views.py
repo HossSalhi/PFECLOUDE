@@ -1,0 +1,103 @@
+import hashlib
+import hmac
+import json
+import logging
+import time
+import urllib.error
+import urllib.request
+from collections import defaultdict, deque
+
+from django.conf import settings
+from django.http import JsonResponse
+from django.views.decorators.csrf import csrf_exempt
+from django.views.decorators.http import require_GET, require_POST
+
+from .redact import redact
+
+audit = logging.getLogger("aigw.audit")
+_calls = defaultdict(deque)
+
+
+def _authorized(request) -> bool:
+    expected = settings.GATEWAY_TOKEN
+    given = request.headers.get("X-Gateway-Token", "")
+    # Passerelle sans jeton configuré = fermée (jamais ouverte par défaut).
+    return bool(expected) and hmac.compare_digest(given.encode(), expected.encode())
+
+
+def _rate_limited(caller: str) -> bool:
+    now = time.monotonic()
+    q = _calls[caller]
+    while q and now - q[0] > 60:
+        q.popleft()
+    if len(q) >= settings.RATE_LIMIT_PER_MIN:
+        return True
+    q.append(now)
+    return False
+
+
+def _call_groq(model: str, messages: list, max_tokens: int) -> str:
+    body = json.dumps({"model": model, "messages": messages, "max_tokens": max_tokens, "temperature": 0.2}).encode()
+    req = urllib.request.Request(
+        settings.GROQ_URL, data=body, method="POST",
+        headers={"Content-Type": "application/json", "Authorization": f"Bearer {settings.GROQ_API_KEY}",
+                 "User-Agent": "helios-ai-gateway"})
+    with urllib.request.urlopen(req, timeout=settings.UPSTREAM_TIMEOUT_S) as resp:
+        data = json.load(resp)
+    return data["choices"][0]["message"]["content"]
+
+
+@require_GET
+def healthz(request):
+    return JsonResponse({"status": "ok", "groq_key_configured": bool(settings.GROQ_API_KEY)})
+
+
+@csrf_exempt
+@require_POST
+def complete(request):
+    if not _authorized(request):
+        return JsonResponse({"error": "unauthorized"}, status=401)
+    if not settings.GROQ_API_KEY:
+        return JsonResponse({"error": "gateway not configured"}, status=503)
+    caller = request.headers.get("X-Caller", "unknown")[:64]
+    if _rate_limited(caller):
+        return JsonResponse({"error": "rate limit exceeded"}, status=429)
+    try:
+        payload = json.loads(request.body or b"{}")
+        system = str(payload.get("system", ""))
+        question = str(payload["question"])
+        context = str(payload.get("context", ""))
+    except (ValueError, KeyError):
+        return JsonResponse({"error": "invalid request: 'question' is required"}, status=400)
+    if len(system) + len(question) + len(context) > settings.MAX_INPUT_CHARS:
+        return JsonResponse({"error": "input too large"}, status=413)
+
+    # Le modèle est imposé par la passerelle : l'appelant ne choisit qu'à l'intérieur de la liste autorisée.
+    model = payload.get("model") or settings.ALLOWED_MODELS[0]
+    if model not in settings.ALLOWED_MODELS:
+        return JsonResponse({"error": "model not allowed"}, status=400)
+    max_tokens = min(int(payload.get("max_tokens", settings.MAX_OUTPUT_TOKENS)), settings.MAX_OUTPUT_TOKENS)
+
+    clean_context, c1 = redact(context)
+    clean_question, c2 = redact(question)
+    clean_system, c3 = redact(system)
+    counts = {k: c1.get(k, 0) + c2.get(k, 0) + c3.get(k, 0) for k in {*c1, *c2, *c3}}
+    messages = ([{"role": "system", "content": clean_system}] if clean_system else []) + [
+        {"role": "user", "content": f"{clean_context}\n\n{clean_question}".strip()}]
+
+    started = time.monotonic()
+    status = "ok"
+    try:
+        answer = _call_groq(model, messages, max_tokens)
+    except (urllib.error.URLError, TimeoutError, KeyError, ValueError, OSError):
+        status = "upstream_error"
+        answer = None
+    # Journal d'audit : empreinte et compteurs seulement, JAMAIS le contenu ni la clé.
+    audit.info(json.dumps({
+        "caller": caller, "model": model, "status": status, "redactions": counts,
+        "input_sha256": hashlib.sha256((clean_context + clean_question).encode()).hexdigest()[:16],
+        "input_chars": len(clean_context) + len(clean_question),
+        "latency_ms": int((time.monotonic() - started) * 1000)}))
+    if answer is None:
+        return JsonResponse({"error": "AI unavailable"}, status=503)
+    return JsonResponse({"answer": answer, "redactions": counts})

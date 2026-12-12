@@ -1,0 +1,88 @@
+import json
+from unittest import mock
+
+from django.test import SimpleTestCase, override_settings
+
+from aigw import views
+from aigw.redact import redact
+
+URL = "/v1/complete"
+H = {"HTTP_X_GATEWAY_TOKEN": "s3cret", "HTTP_X_CALLER": "backend"}
+
+
+def post(client, body, headers=H):
+    return client.post(URL, data=json.dumps(body), content_type="application/json", **headers)
+
+
+@override_settings(GATEWAY_TOKEN="s3cret", GROQ_API_KEY="gsk_test", ALLOWED_MODELS=["m1"], RATE_LIMIT_PER_MIN=3,
+                   MAX_INPUT_CHARS=200, MAX_OUTPUT_TOKENS=100)
+class GatewayTests(SimpleTestCase):
+    def setUp(self):
+        views._calls.clear()
+
+    def test_refuses_without_or_with_wrong_token(self):
+        self.assertEqual(post(self.client, {"question": "q"}, {}).status_code, 401)
+        self.assertEqual(post(self.client, {"question": "q"}, {"HTTP_X_GATEWAY_TOKEN": "bad"}).status_code, 401)
+
+    @override_settings(GATEWAY_TOKEN="")
+    def test_gateway_without_configured_token_is_closed(self):
+        self.assertEqual(post(self.client, {"question": "q"}, {"HTTP_X_GATEWAY_TOKEN": ""}).status_code, 401)
+
+    @override_settings(GROQ_API_KEY="")
+    def test_not_configured_when_key_missing(self):
+        self.assertEqual(post(self.client, {"question": "q"}).status_code, 503)
+
+    def test_invalid_and_oversized_requests(self):
+        self.assertEqual(post(self.client, {"context": "x"}).status_code, 400)
+        self.assertEqual(post(self.client, {"question": "q" * 500}).status_code, 413)
+
+    def test_model_outside_allowlist_is_refused(self):
+        self.assertEqual(post(self.client, {"question": "q", "model": "other"}).status_code, 400)
+
+    def test_secrets_are_masked_before_leaving_and_key_is_not_in_the_body(self):
+        sent = {}
+
+        def fake(model, messages, max_tokens):
+            sent.update(model=model, messages=messages, max_tokens=max_tokens)
+            return "ok"
+
+        with mock.patch.object(views, "_call_groq", fake):
+            r = post(self.client, {"question": "pod 10.1.2.3 mail a@b.fr", "context": "password=hunter2",
+                                   "max_tokens": 9999})
+        self.assertEqual(r.status_code, 200)
+        text = json.dumps(sent["messages"])
+        for leaked in ("10.1.2.3", "a@b.fr", "hunter2", "gsk_test"):
+            self.assertNotIn(leaked, text)
+        self.assertEqual(sent["max_tokens"], 100, "plafond imposé par la passerelle")
+        self.assertEqual(r.json()["redactions"]["ipv4"], 1)
+
+    def test_upstream_failure_gives_503_without_details(self):
+        with mock.patch.object(views, "_call_groq", side_effect=OSError("boom gsk_test")):
+            r = post(self.client, {"question": "q"})
+        self.assertEqual(r.status_code, 503)
+        self.assertNotIn("gsk_test", r.content.decode())
+
+    def test_rate_limit(self):
+        with mock.patch.object(views, "_call_groq", return_value="ok"):
+            codes = [post(self.client, {"question": "q"}).status_code for _ in range(4)]
+        self.assertEqual(codes, [200, 200, 200, 429])
+
+    def test_healthz_does_not_reveal_the_key(self):
+        r = self.client.get("/healthz")
+        self.assertEqual(r.status_code, 200)
+        self.assertNotIn("gsk_test", r.content.decode())
+
+
+class RedactTests(SimpleTestCase):
+    def test_masks_each_category(self):
+        t, c = redact("Authorization: Bearer abcdefghijklmnop1234 token=abc123 "
+                      "jwt eyJhbGciOiJIUzI1NiJ9.eyJzdWIiOiIxMjM0NTY3ODkwIn0.SflKxwRJSMeKKF2QT4fwpMeJf36POk6yJV host 192.168.148.153 x@y.org "
+                      "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA")
+        for name in ("bearer", "secret_kv", "jwt", "ipv4", "email", "long_secret"):
+            self.assertIn(name, c)
+        self.assertNotIn("192.168.148.153", t)
+
+    def test_plain_text_is_untouched(self):
+        t, c = redact("Le pod redémarre en boucle (CrashLoopBackOff).")
+        self.assertEqual(c, {})
+        self.assertIn("CrashLoopBackOff", t)
