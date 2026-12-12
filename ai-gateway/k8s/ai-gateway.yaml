@@ -39,6 +39,9 @@ spec:
               value: "ai-gateway,ai-gateway.pfe.svc,ai-gateway.pfe.svc.cluster.local,localhost,127.0.0.1"
             - name: GATEWAY_TOKEN
               valueFrom: {secretKeyRef: {name: ai-gateway-secret, key: GATEWAY_TOKEN}}
+            # Noms à masquer (applications, équipes, clients) : dans le SECRET du cluster, jamais dans le dépôt.
+            - name: SENSITIVE_TERMS
+              valueFrom: {secretKeyRef: {name: ai-gateway-secret, key: SENSITIVE_TERMS, optional: true}}
             - name: GROQ_API_KEY
               valueFrom: {secretKeyRef: {name: ai-gateway-secret, key: GROQ_API_KEY, optional: true}}
           securityContext:
