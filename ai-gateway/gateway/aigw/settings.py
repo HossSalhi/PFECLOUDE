@@ -22,7 +22,11 @@ ALLOWED_MODELS = [m for m in os.environ.get("ALLOWED_MODELS", "openai/gpt-oss-20
 UPSTREAM_TIMEOUT_S = float(os.environ.get("UPSTREAM_TIMEOUT_S", "20"))
 MAX_INPUT_CHARS = int(os.environ.get("MAX_INPUT_CHARS", "12000"))
 MAX_OUTPUT_TOKENS = int(os.environ.get("MAX_OUTPUT_TOKENS", "800"))
-RATE_LIMIT_PER_MIN = int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))
+# Noms à pseudonymiser avant l'envoi (en plus des nœuds k8s-*, pods et domaines internes détectés par motif).
+SENSITIVE_TERMS = [t for t in os.environ.get("SENSITIVE_TERMS", "helios,orange,esprit,pfe").split(",") if t]
+# Mode strict : refuser (422) toute demande où un secret a été détecté, au lieu de le masquer et d'envoyer le reste.
+BLOCK_ON_SECRETS = os.environ.get("BLOCK_ON_SECRETS", "0") == "1"
+RATE_LIMIT_PER_MIN =int(os.environ.get("RATE_LIMIT_PER_MIN", "30"))
 
 LOGGING = {
     "version": 1,

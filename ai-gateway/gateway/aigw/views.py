@@ -13,7 +13,17 @@ from django.http import JsonResponse
 from django.views.decorators.csrf import csrf_exempt
 from django.views.decorators.http import require_GET, require_POST
 
+from .pseudo import Pseudonymizer
 from .redact import redact
+
+# Règles dont la détection signifie qu'un vrai secret allait partir : en mode strict, la demande est refusée.
+_SECRET_RULES = {"jwt", "bearer", "private_key", "secret_kv", "long_secret"}
+
+
+def _refused_secrets(counts: dict) -> list:
+    if not settings.BLOCK_ON_SECRETS:
+        return []
+    return sorted(k for k in counts if k in _SECRET_RULES)
 
 audit = logging.getLogger("aigw.audit")
 _calls = defaultdict(deque)
@@ -90,7 +100,13 @@ def complete(request):
     clean_question, c2 = redact(question)
     clean_system, c3 = redact(system)
     counts = {k: c1.get(k, 0) + c2.get(k, 0) + c3.get(k, 0) for k in {*c1, *c2, *c3}}
-    messages = ([{"role": "system", "content": clean_system}] if clean_system else []) + [
+    refused = _refused_secrets(counts)
+    if refused:
+        return JsonResponse({"error": "sensitive content detected", "rules": refused}, status=422)
+    pseudo = Pseudonymizer(settings.SENSITIVE_TERMS)
+    clean_context, clean_question, clean_system = (pseudo.apply(clean_context), pseudo.apply(clean_question),
+                                                   pseudo.apply(clean_system))
+    messages =([{"role": "system", "content": clean_system}] if clean_system else []) + [
         {"role": "user", "content": f"{clean_context}\n\n{clean_question}".strip()}]
 
     started = time.monotonic()
@@ -108,7 +124,7 @@ def complete(request):
         "latency_ms": int((time.monotonic() - started) * 1000)}))
     if answer is None:
         return JsonResponse({"error": "AI unavailable"}, status=503)
-    return JsonResponse({"answer": answer, "redactions": counts})
+    return JsonResponse({"answer": pseudo.restore(answer), "redactions": counts})
 
 
 def _post_groq(payload: dict) -> dict:
@@ -147,13 +163,19 @@ def chat_completions(request):
 
     counts = {}
     clean = []
+    pseudo = Pseudonymizer(settings.SENSITIVE_TERMS)
     for m in messages:
         if not isinstance(m, dict) or m.get("role") not in ("system", "user", "assistant"):
             return JsonResponse({"error": "invalid message"}, status=400)
         text, c = redact(str(m.get("content", "")))
         for k, v in c.items():
             counts[k] = counts.get(k, 0) + v
-        clean.append({"role": m["role"], "content": text})
+        clean.append({"role": m["role"], "content": pseudo.apply(text)})
+    refused = _refused_secrets(counts)
+    if refused:
+        audit.info(json.dumps({"caller": caller, "status": "refused_secrets", "redactions": counts,
+                               "endpoint": "chat_completions"}))
+        return JsonResponse({"error": "sensitive content detected", "rules": refused}, status=422)
 
     # Liste blanche de paramètres transmis : le reste de la charge utile est ignoré.
     upstream = {"model": model, "messages": clean}
@@ -173,8 +195,14 @@ def chat_completions(request):
         status, code = "upstream_error", 503
     audit.info(json.dumps({
         "caller": caller, "model": model, "status": status, "redactions": counts, "endpoint": "chat_completions",
+        "pseudonyms": pseudo.count,
         "input_sha256": hashlib.sha256(json.dumps(clean).encode()).hexdigest()[:16],
         "latency_ms": int((time.monotonic() - started) * 1000)}))
     if data is None:
         return JsonResponse({"error": "AI unavailable"}, status=code)
+    # Les alias de noms sont remplacés par les vrais noms dans la réponse : seul le trajet vers Groq est pseudonymisé.
+    for choice in data.get("choices", []):
+        msg = choice.get("message") if isinstance(choice, dict) else None
+        if isinstance(msg, dict) and isinstance(msg.get("content"), str):
+            msg["content"] = pseudo.restore(msg["content"])
     return JsonResponse(data)
