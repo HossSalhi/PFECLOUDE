@@ -1,7 +1,8 @@
 name: AI Gateway CI
 
 # Tests de la passerelle IA (Django). Le job porte le nom « Build & Test » : c'est le contrôle exigé par la
-# protection de `main`, et le Backend CI ne se déclenche pas sur ces fichiers.
+# protection de `main`, et le Backend CI ne se déclenche pas sur ces fichiers. Les PR qui ne touchent que `scripts/` ou
+# `docs/` le déclenchent aussi (sinon elles resteraient bloquées sur « Expected — Waiting for status »).
 
 on:
   push:
@@ -14,6 +15,8 @@ on:
     paths:
       - "ai-gateway/**"
       - ".github/workflows/ai-gateway-ci.yml"
+      - "scripts/**"
+      - "docs/**"
   workflow_dispatch:
 
 permissions:
