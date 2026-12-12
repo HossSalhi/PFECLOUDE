@@ -163,3 +163,84 @@ class OpenAiEndpointTests(SimpleTestCase):
     @override_settings(GROQ_API_KEY="")
     def test_not_configured_without_the_groq_key(self):
         self.assertEqual(post_openai(self.client, {"messages": [{"role": "user", "content": "x"}]}).status_code, 503)
+
+
+from aigw.pseudo import Pseudonymizer  # noqa: E402
+
+
+class PseudonymizerTests(SimpleTestCase):
+    def test_replaces_nodes_pods_domains_and_terms_with_stable_aliases(self):
+        p = Pseudonymizer(["helios"])
+        out = p.apply("HELIOS: k8s-worker1 et k8s-worker1, pod backend-646564c944-kq7qc, "
+                      "svc ai-gateway.pfe.svc.cluster.local")
+        for leaked in ("HELIOS", "k8s-worker1", "646564c944", "cluster.local"):
+            self.assertNotIn(leaked, out)
+        self.assertEqual(out.count("ENT_1"), 2, "k8s-worker1 cité deux fois : même alias")
+        self.assertEqual(p.count, 4)
+
+    def test_same_name_gets_the_same_alias_across_calls(self):
+        p = Pseudonymizer([])
+        a, b = p.apply("k8s-master"), p.apply("encore k8s-master")
+        self.assertEqual(a, "ENT_1")
+        self.assertTrue(b.endswith("ENT_1"))
+
+    def test_restore_puts_the_real_names_back_and_does_not_confuse_ent_1_with_ent_10(self):
+        p = Pseudonymizer([])
+        names = [f"k8s-n{i}" for i in range(1, 12)]
+        masked = p.apply(" ".join(names))
+        self.assertEqual(p.restore(masked), " ".join(names))
+
+    def test_plain_text_and_empty_terms_are_untouched(self):
+        p = Pseudonymizer(["", " "])
+        self.assertEqual(p.apply("Le pod redémarre"), "Le pod redémarre")
+        self.assertEqual(p.count, 0)
+
+
+@override_settings(GATEWAY_TOKEN="s3cret", GROQ_API_KEY="gsk_test", ALLOWED_MODELS=["m1"], RATE_LIMIT_PER_MIN=100,
+                   MAX_INPUT_CHARS=2000, MAX_OUTPUT_TOKENS=50, SENSITIVE_TERMS=["helios"])
+class PseudonymizationEndpointTests(SimpleTestCase):
+    def setUp(self):
+        views._calls.clear()
+
+    def test_names_never_reach_groq_and_come_back_in_the_answer(self):
+        sent = {}
+
+        def fake(payload):
+            sent.update(payload)
+            return {"choices": [{"message": {"content": "Redémarrer ENT_2 sur ENT_1 puis vérifier."}}]}
+
+        body = {"model": "m1", "messages": [{"role": "user", "content": "helios : k8s-worker1 en panne"}]}
+        with mock.patch.object(views, "_post_groq", fake):
+            r = post_openai(self.client, body)
+        text = json.dumps(sent)
+        self.assertNotIn("k8s-worker1", text)
+        self.assertNotIn("helios", text.lower())
+        answer = r.json()["choices"][0]["message"]["content"]
+        self.assertIn("k8s-worker1", answer)
+        self.assertNotIn("ENT_", answer)
+
+    def test_the_complete_route_is_pseudonymized_too(self):
+        sent = {}
+
+        def fake(model, messages, max_tokens):
+            sent["m"] = json.dumps(messages)
+            return "ok ENT_1"
+
+        with mock.patch.object(views, "_call_groq", fake):
+            r = post(self.client, {"question": "état de k8s-master ?"})
+        self.assertNotIn("k8s-master", sent["m"])
+        self.assertEqual(r.json()["answer"], "ok k8s-master")
+
+    @override_settings(BLOCK_ON_SECRETS=True)
+    def test_strict_mode_refuses_a_request_containing_a_secret(self):
+        with mock.patch.object(views, "_post_groq") as groq:
+            r = post_openai(self.client, {"messages": [{"role": "user", "content": "password=hunter2"}]})
+        self.assertEqual(r.status_code, 422)
+        groq.assert_not_called()
+        r2 = post(self.client, {"question": "token=abc123"})
+        self.assertEqual(r2.status_code, 422)
+
+    def test_default_mode_masks_the_secret_and_still_answers(self):
+        with mock.patch.object(views, "_post_groq", return_value={"choices": []}):
+            r = post_openai(self.client, {"messages": [{"role": "user", "content": "password=hunter2"}]})
+        self.assertEqual(r.status_code, 200)
