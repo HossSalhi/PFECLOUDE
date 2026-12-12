@@ -1,7 +1,8 @@
 name: CD (déploiement HELIOS)
 
-# Déploiement continu : se déclenche quand « Backend CI » ou « Frontend CI » réussit sur main,
-# ou à la main (workflow_dispatch). Il s'exécute sur un runner AUTO-HÉBERGÉ installé dans le réseau
+# Déploiement : DÉCLENCHEMENT MANUEL UNIQUEMENT (workflow_dispatch). Le déclenchement automatique
+# après la CI (workflow_run) est retiré tant que l'environnement « production » n'a pas de relecteurs
+# obligatoires : rien ne se déploie sans un clic explicite sur « Run workflow ». Il s'exécute sur un runner AUTO-HÉBERGÉ installé dans le réseau
 # du laboratoire (étiquette « kubernetes-master ») : le runner appelle GitHub, aucun port entrant.
 #
 # Garde-fou : l'environnement « production » doit être configuré dans GitHub (Settings > Environments)
@@ -9,10 +10,6 @@ name: CD (déploiement HELIOS)
 # Mise en place : voir docs/CI-CD.md.
 
 on:
-  workflow_run:
-    workflows: ["Backend CI", "Frontend CI"]
-    types: [completed]
-    branches: [main]
   workflow_dispatch:
     inputs:
       component:
