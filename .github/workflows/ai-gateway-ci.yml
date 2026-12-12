@@ -51,3 +51,28 @@ jobs:
       - name: Run tests (no network access)
         working-directory: ai-gateway/gateway
         run: python manage.py test -v 2
+
+  # Image de la passerelle (main uniquement) : exportée en archive, déployée ensuite par « CD passerelle IA ».
+  image:
+    name: Image passerelle (archive)
+    needs: build-and-test
+    if: github.event_name == 'push' && github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Build and export image
+        run: |
+          ref="pfe-ai-gateway:ci.${{ github.run_number }}-${GITHUB_SHA::7}"
+          docker build -t "$ref" ai-gateway
+          mkdir -p out
+          docker save "$ref" -o out/pfe-ai-gateway.tar
+          echo "$ref" > out/image-ref.txt
+
+      - name: Upload image archive
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-ai-gateway
+          path: out/
+          retention-days: 14

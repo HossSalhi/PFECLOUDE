@@ -1,0 +1,51 @@
+name: CD passerelle IA
+
+# Déploiement MANUEL de la passerelle IA (workflow_dispatch) sur le runner auto-hébergé du laboratoire.
+# Le secret `ai-gateway-secret` doit déjà exister dans le namespace pfe (créé à la main, jamais par ce workflow).
+# Sans GROQ_API_KEY dans ce secret, la passerelle répond 503 et n'appelle aucun service externe.
+
+on:
+  workflow_dispatch:
+    inputs:
+      run_id:
+        description: "Identifiant du run « AI Gateway CI » (sur main) qui contient l'image"
+        required: true
+        type: string
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: cd-ai-gateway
+  cancel-in-progress: false
+
+jobs:
+  deploy:
+    name: Déployer la passerelle IA
+    runs-on: [self-hosted, kubernetes-master]
+    timeout-minutes: 20
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Download image archive
+        uses: actions/download-artifact@v4
+        with:
+          name: image-ai-gateway
+          run-id: ${{ github.event.inputs.run_id }}
+          github-token: ${{ secrets.GITHUB_TOKEN }}
+          path: ${{ runner.temp }}/image
+
+      - name: Deploy
+        env:
+          SUDO_PASS: ${{ secrets.NODE_SUDO_PASS }}
+        run: |
+          IMAGE_REF="$(cat "${{ runner.temp }}/image/image-ref.txt")"
+          export IMAGE_REF
+          export IMAGE_TAR="$(ls "${{ runner.temp }}"/image/*.tar | head -n 1)"
+          bash ai-gateway/deploy.sh
+
+      - name: Cleanup
+        if: always()
+        run: rm -rf "${{ runner.temp }}/image"

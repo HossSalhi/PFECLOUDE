@@ -1,0 +1,66 @@
+# Passerelle IA : 1 réplique, mémoire plafonnée, secret SÉPARÉ (créé à la main, jamais dans le dépôt) :
+#   kubectl -n pfe create secret generic ai-gateway-secret --from-literal=GATEWAY_TOKEN=<jeton> [--from-literal=GROQ_API_KEY=<clé>]
+# Sans GROQ_API_KEY la passerelle répond 503 « not configured » : aucun appel externe n'est possible.
+apiVersion: apps/v1
+kind: Deployment
+metadata:
+  name: ai-gateway
+  namespace: pfe
+  labels: {app: ai-gateway}
+spec:
+  replicas: 1
+  selector:
+    matchLabels: {app: ai-gateway}
+  template:
+    metadata:
+      labels: {app: ai-gateway}
+    spec:
+      automountServiceAccountToken: false
+      securityContext:
+        runAsNonRoot: true
+        runAsUser: 10001
+        runAsGroup: 10001
+        seccompProfile: {type: RuntimeDefault}
+      containers:
+        - name: ai-gateway
+          image: pfe-ai-gateway:0.1.0
+          imagePullPolicy: IfNotPresent
+          ports:
+            - containerPort: 8000
+          env:
+            - name: ALLOWED_HOSTS
+              value: "ai-gateway,ai-gateway.pfe.svc,ai-gateway.pfe.svc.cluster.local,localhost,127.0.0.1"
+            - name: GATEWAY_TOKEN
+              valueFrom: {secretKeyRef: {name: ai-gateway-secret, key: GATEWAY_TOKEN}}
+            - name: GROQ_API_KEY
+              valueFrom: {secretKeyRef: {name: ai-gateway-secret, key: GROQ_API_KEY, optional: true}}
+          securityContext:
+            allowPrivilegeEscalation: false
+            readOnlyRootFilesystem: true
+            capabilities: {drop: ["ALL"]}
+          resources:
+            requests: {cpu: 20m, memory: 64Mi}
+            limits: {cpu: 200m, memory: 160Mi}
+          readinessProbe:
+            httpGet: {path: /healthz, port: 8000, httpHeaders: [{name: Host, value: localhost}]}
+            periodSeconds: 10
+          livenessProbe:
+            httpGet: {path: /healthz, port: 8000, httpHeaders: [{name: Host, value: localhost}]}
+            initialDelaySeconds: 15
+            periodSeconds: 20
+          volumeMounts:
+            - {name: tmp, mountPath: /tmp}
+      volumes:
+        - name: tmp
+          emptyDir: {sizeLimit: 16Mi}
+---
+apiVersion: v1
+kind: Service
+metadata:
+  name: ai-gateway
+  namespace: pfe
+spec:
+  selector: {app: ai-gateway}
+  ports:
+    - port: 8000
+      targetPort: 8000
