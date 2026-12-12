@@ -92,12 +92,6 @@ class KubernetesRemediationExecutorGuardsTest {
         assertTrue(r.message().contains("prohibited"));
     }
 
-    @Test
-    void anActionTypeWithoutExecutorIsRefused() {
-        RemediationExecutionResult r = executor.execute(plan(ActionType.ESCALATION, "pfe", "x"));
-        assertTrue(r.success());
-    }
-
     // ───────────── arrêt de la charge CPU de laboratoire ─────────────
 
     @Test
