@@ -1,0 +1,52 @@
+name: AI Gateway CI
+
+# Tests de la passerelle IA (Django). Le job porte le nom « Build & Test » : c'est le contrôle exigé par la
+# protection de `main`, et le Backend CI ne se déclenche pas sur ces fichiers.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "ai-gateway/**"
+      - ".github/workflows/ai-gateway-ci.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "ai-gateway/**"
+      - ".github/workflows/ai-gateway-ci.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ai-gateway-ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build-and-test:
+    name: Build & Test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    defaults:
+      run:
+        working-directory: ai-gateway
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+          cache: pip
+          cache-dependency-path: ai-gateway/requirements.txt
+
+      - name: Install dependencies
+        run: pip install -r requirements.txt
+
+      - name: Django system check
+        working-directory: ai-gateway/gateway
+        run: python manage.py check
+
+      - name: Run tests (no network access)
+        working-directory: ai-gateway/gateway
+        run: python manage.py test -v 2
