@@ -64,7 +64,7 @@ jobs:
           echo "component=$component" >> "$GITHUB_OUTPUT"
           echo "run_id=$run_id" >> "$GITHUB_OUTPUT"
 
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # Le script de déploiement vient du dépôt, à la version exacte qui a produit l'image.
           ref: ${{ github.event.workflow_run.head_sha || github.sha }}

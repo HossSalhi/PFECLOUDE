@@ -35,7 +35,7 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       # Angular 22 exige Node ^22.22.3 || ^24.15.0 (voir package-lock.json).
       - name: Setup Node.js
@@ -93,7 +93,7 @@ jobs:
     timeout-minutes: 25
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Compute image reference
         id: ref
