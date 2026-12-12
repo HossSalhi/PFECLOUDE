@@ -86,3 +86,16 @@ class RedactTests(SimpleTestCase):
         t, c = redact("Le pod redémarre en boucle (CrashLoopBackOff).")
         self.assertEqual(c, {})
         self.assertIn("CrashLoopBackOff", t)
+
+
+@override_settings(GATEWAY_TOKEN="s3cret", GROQ_API_KEY="gsk_test", ALLOWED_MODELS=["m1"])
+class CallerSanitizingTests(SimpleTestCase):
+    def test_caller_header_cannot_inject_log_lines(self):
+        views._calls.clear()
+        headers = {"HTTP_X_GATEWAY_TOKEN": "s3cret", "HTTP_X_CALLER": "evil\nFAKE LOG LINE"}
+        with mock.patch.object(views, "_call_groq", return_value="ok"):
+            with self.assertLogs("aigw.audit", level="INFO") as logs:
+                post(self.client, {"question": "q"}, headers)
+        self.assertEqual(len(logs.output), 1)
+        self.assertNotIn("\n", logs.records[0].getMessage())
+        self.assertIn("evil_FAKE_LOG_LINE", logs.records[0].getMessage())

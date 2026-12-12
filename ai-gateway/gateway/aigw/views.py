@@ -2,6 +2,7 @@ import hashlib
 import hmac
 import json
 import logging
+import re
 import time
 import urllib.error
 import urllib.request
@@ -52,14 +53,17 @@ def healthz(request):
     return JsonResponse({"status": "ok", "groq_key_configured": bool(settings.GROQ_API_KEY)})
 
 
-@csrf_exempt
+# CSRF désactivé volontairement : route appelée de serveur à serveur avec un jeton (X-Gateway-Token), jamais par un
+# navigateur avec cookie de session ; aucun état de session n'est utilisé.
+@csrf_exempt  # NOSONAR
 @require_POST
 def complete(request):
     if not _authorized(request):
         return JsonResponse({"error": "unauthorized"}, status=401)
     if not settings.GROQ_API_KEY:
         return JsonResponse({"error": "gateway not configured"}, status=503)
-    caller = request.headers.get("X-Caller", "unknown")[:64]
+    # Valeur venant d'un en-tête : réduite à des caractères sûrs avant tout usage (anti injection de journal).
+    caller = re.sub(r"[^A-Za-z0-9_.-]", "_", request.headers.get("X-Caller", "unknown"))[:64]
     if _rate_limited(caller):
         return JsonResponse({"error": "rate limit exceeded"}, status=429)
     try:
