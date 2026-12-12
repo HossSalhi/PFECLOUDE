@@ -76,8 +76,11 @@ déploiement `48905623557` (voir l'incident ci-dessous : ce déploiement n'a pro
 | Preuve de la correction | Contrôle de contenu vert sur la PR #16 (run `48921765287`) puis sur `main` (run `48922048459`), et déploiement vérifié sur le titre de la page (pods et service) |
 | Durée du défaut en production | Plusieurs heures : du déploiement `48905623557` (run créé le 12 décembre 2026 à 00:25 UTC) jusqu'au retour arrière, déclenché après une capture de la page d'accueil de nginx faite par l'utilisateur. L'heure exacte du rétablissement n'a pas été relevée |
 
-Leçon : un déploiement doit être validé sur le **contenu servi**, pas seulement sur un code HTTP 200. Une amélioration reste à faire :
-ajouter cette vérification (titre de la page) à `scripts/ci/deploy-k8s.sh` pour que le retour arrière soit automatique en cas de page erronée.
+Leçon : un déploiement doit être validé sur le **contenu servi**, pas seulement sur un code HTTP 200. La PR **#18** ajoute cette
+vérification à `scripts/ci/deploy-k8s.sh` : pour le frontend, après la sonde interne, la page servie par le nouveau pod doit contenir
+« HELIOS » et ne pas être l'accueil de nginx, sinon le retour arrière automatique existant se déclenche. Ce contrôle a été validé sur des
+pages simulées et par une lecture réelle d'un pod ; **son chemin d'échec n'a pas été joué en réel** (il faudrait déployer volontairement
+une image fausse).
 
 Autres corrections apportées pendant la mise au point : 16 tests frontend dont la simulation de `TeamService.toDispatchTasks`
 manquait ; surcharge PostgreSQL retirée du workflow backend (les tests utilisent H2) ; version inexistante de `trivy-action`
@@ -92,7 +95,7 @@ manquait ; surcharge PostgreSQL retirée du workflow backend (les tests utilisen
 | Tests d'exploitation | 7 modules Python déclarés « connus en échec » dans `ops-ci.yml` (échecs antérieurs à la CI : fichiers non suivis, dates figées, hôte Windows) ; ils produisent un avertissement et ne bloquent pas |
 | `npm ci` | Exige `--legacy-peer-deps` (verrou non synchronisé), option présente dans le workflow et le Dockerfile |
 | Version affichée du frontend | Corrigée par la PR #10 : le tag de l'image CI indique désormais `1.11.0` |
-| Sonde de santé du CD | Elle vérifie un code HTTP 200, pas le contenu de la page : voir l'incident de l'image du frontend |
+| Sonde de santé du CD | Code HTTP 200 pour le frontend et le backend ; pour le frontend, le contenu de la page est aussi contrôlé depuis la PR #18. Le contenu des réponses du backend n'est pas contrôlé (seul `/actuator/health` est interrogé) |
 | Actions GitHub sur Node 20 | Avertissements de dépréciation pour `checkout`, `setup-*`, `download-artifact` ; aucun effet aujourd'hui |
 | Surveillance après déploiement | Prometheus, Grafana et le détecteur HELIOS existent, mais ne sont pas reliés au pipeline |
 | Un seul runner | Le runner est sur le nœud maître `.153` : si ce nœud est arrêté, le CD est indisponible (la CI ne l'est pas) |
