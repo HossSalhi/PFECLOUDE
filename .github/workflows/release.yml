@@ -1,0 +1,29 @@
+name: Release (version publiée)
+
+# Publie une version GitHub avec des notes générées à partir des commits et pull requests depuis la
+# version précédente. Déclenché par un tag `vX.Y.Z` (ex. : git tag v1.0.0 && git push origin v1.0.0).
+# Aucune image n'est construite ici : les images viennent de la CI (archives image-backend / image-frontend).
+
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Publier la version
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+
+      - name: Créer la version
+        env:
+          GH_TOKEN: ${{ github.token }}
+          TAG: ${{ github.ref_name }}
+        run: |
+          gh release create "$TAG" --title "HELIOS $TAG" --generate-notes --verify-tag
