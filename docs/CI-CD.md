@@ -55,13 +55,29 @@ qui contient l'archive (nombre à la fin de l'adresse du run).
 | CI frontend verte (327 tests Karma, build, image nginx, archive) | Run Frontend CI `48900444162`, commit `15d11f9` |
 | CI des outils d'exploitation verte | Run Ops tools CI, commit `df42127` |
 | Runner auto-hébergé enregistré et actif | Service systemd actif sur `.153`, étiquette `kubernetes-master` |
-| **Déploiement du frontend par le CD, réussi** | Run CD `48905623557` (statut mesuré sur le cluster : image `pfe-frontend:0.0.0-ci.14-15d11f9`, 3 pods prêts, sonde interne et NodePort `:30880` à 200) |
+| ~~Déploiement du frontend par le CD~~ **déploiement techniquement réussi, mais image défectueuse** | Run CD `48905623557` : image `pfe-frontend:0.0.0-ci.14-15d11f9`, 3 pods prêts, codes HTTP à 200, **mais la page servie était l'accueil par défaut de nginx** (voir « Incident »). Rétabli sur `1.11.0-0c04176` |
+| **Déploiement du frontend par le CD, réussi et vérifié sur le contenu** | Déclenché à la main le 12 décembre 2026 (~03:58 UTC) avec l'archive du run Frontend CI `48922048459` : image `pfe-frontend:1.11.0-ci.25-39726af`, 3 pods prêts ; le service `:30880` **et chacun des 3 pods** servent le titre « HELIOS — Supervision & Auto-remédiation — Orange Tunisie » (statut mesuré sur le cluster, le verdict du run n'a pas été lu dans l'API) |
 | **Déploiement du backend par le CD, réussi** | Run CD `48906724631`, statut `success` lu sur l'API GitHub ; image `pfe-backend:ci.19-15d11f9`, 3 pods prêts, santé `UP`, base PostgreSQL à 2/2 |
 | **Retour arrière automatique, observé en réel** | Run CD `48904427476` : mise à jour progressive du frontend réussie, sonde de santé en échec, job en échec ; l'image du cluster est revenue à `pfe-frontend:1.11.0-0c04176` (3/3) |
 
 **Défaut trouvé grâce à ce premier échec** : la sonde de santé du frontend interrogeait `localhost`, qui résout en IPv6 (`::1`)
 alors que nginx n'écoute qu'en IPv4 (`Connection refused`). Corrigé dans `59787fc` (`127.0.0.1` avec `curl`), puis éprouvé par le
-déploiement réussi `48905623557`.
+déploiement `48905623557` (voir l'incident ci-dessous : ce déploiement n'a prouvé que la sonde, pas la qualité de l'image).
+
+### Incident : image du frontend servant la page par défaut de nginx
+
+| | |
+|---|---|
+| Constat | Après le déploiement `48905623557`, le service répondait 200 mais servait « Welcome to nginx! » à la place de l'application |
+| Cause | Le `Dockerfile` copiait `dist/frontend` ; Angular 22 écrit l'application dans `dist/frontend/browser`, donc `index.html` n'était pas à la racine servie par nginx |
+| Pourquoi la CI ne l'a pas vu | La CI vérifiait la construction de l'image, pas son contenu ; la sonde de santé du CD ne vérifiait que le code HTTP |
+| Action immédiate | `kubectl rollout undo` vers la révision `1.11.0-0c04176` : le service a de nouveau servi HELIOS (3/3) |
+| Correction | PR **#16** : copie de `dist/frontend/browser` ; l'étape « Verify image content » de Frontend CI échoue si `index.html` est la page par défaut de nginx ou ne contient pas « HELIOS » ; elle s'exécute aussi sur les pull requests |
+| Preuve de la correction | Contrôle de contenu vert sur la PR #16 (run `48921765287`) puis sur `main` (run `48922048459`), et déploiement vérifié sur le titre de la page (pods et service) |
+| Durée du défaut en production | Environ 2 h 45 (déploiement vers 01:15 UTC, rétablissement vers 03:55 UTC), détecté par une capture de la page d'accueil de nginx faite par l'utilisateur |
+
+Leçon : un déploiement doit être validé sur le **contenu servi**, pas seulement sur un code HTTP 200. Une amélioration reste à faire :
+ajouter cette vérification (titre de la page) à `scripts/ci/deploy-k8s.sh` pour que le retour arrière soit automatique en cas de page erronée.
 
 Autres corrections apportées pendant la mise au point : 16 tests frontend dont la simulation de `TeamService.toDispatchTasks`
 manquait ; surcharge PostgreSQL retirée du workflow backend (les tests utilisent H2) ; version inexistante de `trivy-action`
@@ -75,7 +91,8 @@ manquait ; surcharge PostgreSQL retirée du workflow backend (les tests utilisen
 | Analyse Trivy non bloquante | Elle produit un rapport ; elle n'empêche pas la livraison |
 | Tests d'exploitation | 7 modules Python déclarés « connus en échec » dans `ops-ci.yml` (échecs antérieurs à la CI : fichiers non suivis, dates figées, hôte Windows) ; ils produisent un avertissement et ne bloquent pas |
 | `npm ci` | Exige `--legacy-peer-deps` (verrou non synchronisé), option présente dans le workflow et le Dockerfile |
-| Version affichée du frontend | Le tag de l'image CI indique `0.0.0` (version de `frontend/package.json` non mise à jour) |
+| Version affichée du frontend | Corrigée par la PR #10 : le tag de l'image CI indique désormais `1.11.0` |
+| Sonde de santé du CD | Elle vérifie un code HTTP 200, pas le contenu de la page : voir l'incident de l'image du frontend |
 | Actions GitHub sur Node 20 | Avertissements de dépréciation pour `checkout`, `setup-*`, `download-artifact` ; aucun effet aujourd'hui |
 | Surveillance après déploiement | Prometheus, Grafana et le détecteur HELIOS existent, mais ne sont pas reliés au pipeline |
 | Un seul runner | Le runner est sur le nœud maître `.153` : si ce nœud est arrêté, le CD est indisponible (la CI ne l'est pas) |

@@ -21,7 +21,9 @@ distingue ce qui est en place de ce qui reste à produire par l'usage. Il ne rev
 ## 2. Preuves d'exécution du pipeline
 
 Voir `docs/CI-CD.md` (« Preuves d'exécution réelle ») : CI verte backend et frontend, deux déploiements réussis par le CD
-(`48905623557` frontend, `48906724631` backend) et un retour arrière automatique observé (`48904427476`).
+(`48906724631` backend ; frontend déployé et vérifié sur le contenu de la page après la correction de l'image, PR #16) et un
+retour arrière automatique observé (`48904427476`). Le premier déploiement du frontend (`48905623557`) servait une image défectueuse :
+voir l'incident dans `docs/CI-CD.md`.
 
 Preuves du flux de travail DevOps, constatées le 12 décembre 2026 :
 
