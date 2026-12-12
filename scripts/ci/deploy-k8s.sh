@@ -126,6 +126,19 @@ if [ $ok -eq 0 ] && [ "$DRY_RUN" != "1" ]; then
     done
     log "   santé interne de $POD : HTTP ${code:-aucune réponse}"
     [ "$code" = "200" ] || { ok=1; why="santé interne de $POD = ${code:-aucune réponse}"; }
+
+    # Un code 200 ne prouve pas que la bonne application est servie (incident du 12 décembre 2026 : image
+    # copiée au mauvais endroit, nginx servait sa page d'accueil avec un 200). On vérifie donc le contenu.
+    if [ $ok -eq 0 ] && [ "$COMPONENT" = "frontend" ]; then
+      page="$(kubectl exec -n "$NS" "$POD" -- sh -c "curl -s -m 8 http://127.0.0.1:8080/" 2>/dev/null || true)"
+      if printf '%s' "$page" | grep -q "Welcome to nginx"; then
+        ok=1; why="$POD sert la page d'accueil par défaut de nginx (et non l'application)"
+      elif ! printf '%s' "$page" | grep -q "HELIOS"; then
+        ok=1; why="la page servie par $POD ne contient pas « HELIOS »"
+      else
+        log "   contenu de la page de $POD : application HELIOS"
+      fi
+    fi
   fi
 else
   [ $ok -eq 0 ] || why="déploiement non terminé dans le délai"
