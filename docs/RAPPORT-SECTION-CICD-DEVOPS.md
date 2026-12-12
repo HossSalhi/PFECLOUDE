@@ -41,7 +41,8 @@ y déployer directement. Le pipeline est séparé en deux parties :
 |---|---|
 | CI backend verte (tests, image Jib, archive) | Backend CI, run `48900444215` |
 | CI frontend verte (327 tests, build, image nginx) | Frontend CI, run `48900444162` |
-| Déploiement du frontend par le CD, réussi | CD, run `48905623557` |
+| Déploiement du frontend par le CD, réussi et vérifié sur le contenu de la page | Archive du run Frontend CI `48922048459` ; image `1.11.0-ci.25-39726af`, 3 pods, titre HELIOS servi par chaque pod |
+| Premier déploiement du frontend : image défectueuse, rétablie | CD, run `48905623557` (page par défaut de nginx servie) ; rétabli sur `1.11.0-0c04176` ; corrigé par la PR #16 |
 | Déploiement du backend par le CD, réussi | CD, run `48906724631` (statut `success`) |
 | **Retour arrière automatique observé** | CD, run `48904427476` : la sonde de santé a échoué, l'image du cluster est revenue à la version précédente |
 | Flux par pull request | Pull request **#10**, CI verte avant fusion, fusionnée (commit `1893e27`) |
@@ -51,7 +52,14 @@ y déployer directement. Le pipeline est séparé en deux parties :
 **Un échec instructif.** Le premier déploiement du frontend (`48904427476`) a réussi la mise à jour progressive mais échoué
 à la sonde de santé : celle-ci interrogeait `localhost`, qui résolvait en IPv6 (`::1`) alors que nginx n'écoute qu'en IPv4.
 Le script a rétabli l'ancienne image, le cluster est resté disponible (3 pods sur 3). La sonde a été corrigée (`127.0.0.1`),
-puis le déploiement suivant (`48905623557`) a réussi. Ce cas montre que le retour arrière et le diagnostic fonctionnent.
+puis le déploiement suivant (`48905623557`) a réussi techniquement. Ce cas montre que le retour arrière et le diagnostic fonctionnent.
+
+**Un défaut découvert après coup.** Ce déploiement servait en réalité la page d'accueil de nginx : le `Dockerfile` copiait
+`dist/frontend` alors qu'Angular 22 écrit l'application dans `dist/frontend/browser`. La sonde de santé ne vérifiait que le code
+HTTP (200). Le défaut a été repéré par une capture d'écran, la version `1.11.0` a été rétablie par `kubectl rollout undo`,
+puis la PR **#16** a corrigé le `Dockerfile` et ajouté à la CI un contrôle du contenu de l'image (il échoue si la page est celle
+de nginx). Le déploiement suivant a été vérifié sur le titre de la page servie par chaque pod. Leçon : valider un déploiement
+sur le contenu servi et non sur un simple code 200.
 
 **Une panne de CI détectée et traitée par le flux.** Après la fusion de la mise à jour `httpcore5-h2` (PR #1), la
 construction de l'image Jib a échoué sur `main` alors que les tests passaient. La cause n'était pas lisible sans les journaux
