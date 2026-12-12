@@ -1,0 +1,57 @@
+name: SonarCloud
+
+# Analyse de qualité (bugs, vulnérabilités, odeurs de code, couverture JaCoCo) envoyée à SonarCloud.
+# Désactivée tant que la variable de dépôt SONAR_ENABLED n'est pas "true" : le code source est envoyé à un
+# service externe, c'est donc un choix explicite du propriétaire du dépôt (voir docs/CI-CD.md).
+# Prérequis : secret SONAR_TOKEN, variables SONAR_ENABLED=true, SONAR_ORGANIZATION et SONAR_PROJECT_KEY.
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - "backend/backend/src/**"
+      - "backend/backend/pom.xml"
+      - ".github/workflows/sonar.yml"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: sonar-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  sonar:
+    name: Analyse SonarCloud
+    if: ${{ vars.SONAR_ENABLED == 'true' }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    defaults:
+      run:
+        working-directory: backend/backend
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0   # historique complet : attribution des nouveaux défauts
+
+      - uses: actions/setup-java@v4
+        with:
+          java-version: "17"
+          distribution: "temurin"
+          cache: maven
+
+      - name: Build, tests, couverture et analyse
+        env:
+          CAMUNDA_ENABLED: "false"
+          AIOPS_POLLING_ENABLED: "false"
+          INFRA_HEALTH_ENABLED: "false"
+          NOTIFICATION_WEBHOOK_ENABLED: "false"
+          TZ: Africa/Tunis
+          SONAR_TOKEN: ${{ secrets.SONAR_TOKEN }}
+        run: |
+          bash mvnw -B clean verify org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization="${{ vars.SONAR_ORGANIZATION }}" \
+            -Dsonar.projectKey="${{ vars.SONAR_PROJECT_KEY }}" \
+            -Dsonar.coverage.jacoco.xmlReportPaths=target/site/jacoco/jacoco.xml
