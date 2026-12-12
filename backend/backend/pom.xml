@@ -213,6 +213,30 @@
 					</container>
 				</configuration>
 			</plugin>
+			<!--
+			  Couverture de code (JaCoCo) : l'agent est branché sur les tests (surefire) ; le rapport est produit à la phase
+			  verify dans target/site/jacoco (HTML, XML, CSV). Aucun seuil n'est imposé : la CI affiche la couverture, elle ne bloque pas.
+			-->
+			<plugin>
+				<groupId>org.jacoco</groupId>
+				<artifactId>jacoco-maven-plugin</artifactId>
+				<version>0.8.12</version>
+				<executions>
+					<execution>
+						<id>prepare-agent</id>
+						<goals>
+							<goal>prepare-agent</goal>
+						</goals>
+					</execution>
+					<execution>
+						<id>report</id>
+						<phase>verify</phase>
+						<goals>
+							<goal>report</goal>
+						</goals>
+					</execution>
+				</executions>
+			</plugin>
 		</plugins>
 	</build>
 
