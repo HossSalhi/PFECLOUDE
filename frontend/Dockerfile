@@ -34,7 +34,9 @@ RUN addgroup -S appgroup && adduser -S appuser -G appgroup \
     && sed -i 's|user  nginx;||g' /etc/nginx/nginx.conf \
     && sed -i 's|/var/run/nginx.pid|/tmp/nginx.pid|g' /etc/nginx/nginx.conf
 
-COPY --from=build /app/dist/frontend /usr/share/nginx/html
+# Angular 22 (builder « application ») écrit l'application dans dist/frontend/browser ; copier dist/frontend
+# placerait index.html dans un sous-dossier et nginx servirait sa page d'accueil par défaut.
+COPY --from=build /app/dist/frontend/browser /usr/share/nginx/html
 COPY nginx.conf /etc/nginx/conf.d/default.conf
 
 USER appuser

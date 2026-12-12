@@ -89,7 +89,8 @@ jobs:
     name: Image nginx (archive)
     runs-on: ubuntu-latest
     needs: build-test
-    if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+    # Sur une pull request, l'image est construite et vérifiée (sans archive) : on détecte l'erreur avant la fusion.
+    if: (github.ref == 'refs/heads/main' && github.event_name == 'push') || github.event_name == 'pull_request'
     timeout-minutes: 25
 
     steps:
@@ -106,6 +107,18 @@ jobs:
       - name: Build image
         run: docker build -t "${{ steps.ref.outputs.ref }}" .
 
+      # Garde-fou : une image qui sert la page d'accueil de nginx (application mal copiée) ne doit jamais être archivée.
+      - name: Verify image content (application, not the nginx default page)
+        run: |
+          docker run --rm --entrypoint sh "${{ steps.ref.outputs.ref }}" -c '
+            test -f /usr/share/nginx/html/index.html || { echo "::error title=Image frontend::index.html absent"; exit 1; }
+            if grep -q "Welcome to nginx" /usr/share/nginx/html/index.html; then
+              echo "::error title=Image frontend::index.html est la page par défaut de nginx (copie de dist/frontend/browser manquante)"; exit 1
+            fi
+            grep -q "HELIOS" /usr/share/nginx/html/index.html || { echo "::error title=Image frontend::index.html ne contient pas HELIOS"; exit 1; }
+            ls /usr/share/nginx/html | head -20
+          '
+
       - name: Vulnerability scan (rapport, non bloquant)
         # Rapport informatif : une indisponibilité de la base de vulnérabilités ne doit pas bloquer la livraison.
         continue-on-error: true
@@ -117,6 +130,7 @@ jobs:
           format: table
 
       - name: Export image archive
+        if: github.event_name == 'push'
         working-directory: .
         run: |
           mkdir -p out
@@ -125,6 +139,7 @@ jobs:
           ls -lh out
 
       - name: Upload image archive
+        if: github.event_name == 'push'
         uses: actions/upload-artifact@v4
         with:
           name: image-frontend
