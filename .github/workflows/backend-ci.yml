@@ -102,9 +102,17 @@ jobs:
 
       # Même méthode que le script de livraison du laboratoire : Jib en mode « packaged » (fat-jar sans DevTools).
       - name: Build image archive with Jib (no Docker daemon)
-        run: >
-          bash mvnw -B -q -DskipTests compile jib:buildTar
-          -Djib.to.image=${{ steps.ref.outputs.ref }}
+        shell: bash
+        run: |
+          set +e
+          bash mvnw -B -q -DskipTests compile jib:buildTar -Djib.to.image=${{ steps.ref.outputs.ref }} 2>&1 | tee /tmp/jib.log
+          rc=${PIPESTATUS[0]}
+          if [ "$rc" -ne 0 ]; then
+            # Cause de l'échec en annotation du run (lisible sans télécharger les journaux).
+            cause=$(grep -a -E "ERROR|Failed to|Could not|FAILURE|Caused by|No such|Unable" /tmp/jib.log | sed 's/\x1b\[[0-9;]*[A-Za-z]//g' | head -n 8 | cut -c1-300 | tr '\n' ';' | cut -c1-2800)
+            echo "::error title=Jib (code $rc)::${cause:-voir les journaux}"
+          fi
+          exit "$rc"
 
       - name: Vulnerability scan (rapport, non bloquant)
         # Rapport informatif : une indisponibilité de la base de vulnérabilités ne doit pas bloquer la livraison.
