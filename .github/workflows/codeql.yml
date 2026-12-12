@@ -42,7 +42,7 @@ jobs:
         language: [java-kotlin, javascript-typescript, actions]
 
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
       - name: Initialiser CodeQL
         uses: github/codeql-action/init@v3
