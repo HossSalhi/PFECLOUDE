@@ -1,0 +1,24 @@
+# Serveur SonarQube Community local (poste de développement, jamais le cluster).
+# Démarrage : docker compose -f infra/sonarqube/docker-compose.yml up -d   puis http://localhost:9000 (admin / admin,
+# mot de passe à changer à la première connexion). Arrêt : docker compose ... down   (les données restent dans les volumes).
+# Prérequis Docker Desktop (WSL2) : wsl -d docker-desktop sysctl -w vm.max_map_count=262144
+services:
+  sonarqube:
+    image: sonarqube:community
+    container_name: helios-sonarqube
+    ports:
+      - "127.0.0.1:9000:9000"        # accessible depuis ce poste uniquement
+    environment:
+      SONAR_ES_BOOTSTRAP_CHECKS_DISABLE: "true"
+      SONAR_WEB_JAVAOPTS: "-Xmx512m -Xms256m"
+      SONAR_CE_JAVAOPTS: "-Xmx768m -Xms256m"
+      SONAR_SEARCH_JAVAOPTS: "-Xmx512m -Xms512m"
+    mem_limit: 2500m               # garde-fou : la RAM de l'hôte est limitée
+    volumes:
+      - sonarqube_data:/opt/sonarqube/data
+      - sonarqube_extensions:/opt/sonarqube/extensions
+      - sonarqube_logs:/opt/sonarqube/logs
+volumes:
+  sonarqube_data:
+  sonarqube_extensions:
+  sonarqube_logs:
