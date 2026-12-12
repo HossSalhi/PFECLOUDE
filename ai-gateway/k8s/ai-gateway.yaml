@@ -1,4 +1,4 @@
-# Passerelle IA : 1 réplique, mémoire plafonnée, secret SÉPARÉ (créé à la main, jamais dans le dépôt) :
+# Passerelle IA : 2 répliques (nœuds différents si possible), mémoire plafonnée, secret SÉPARÉ (créé à la main, jamais dans le dépôt) :
 #   kubectl -n pfe create secret generic ai-gateway-secret --from-literal=GATEWAY_TOKEN=<jeton> [--from-literal=GROQ_API_KEY=<clé>]
 # Sans GROQ_API_KEY la passerelle répond 503 « not configured » : aucun appel externe n'est possible.
 apiVersion: apps/v1
@@ -8,7 +8,7 @@ metadata:
   namespace: pfe
   labels: {app: ai-gateway}
 spec:
-  replicas: 1
+  replicas: 2
   selector:
     matchLabels: {app: ai-gateway}
   template:
@@ -16,6 +16,13 @@ spec:
       labels: {app: ai-gateway}
     spec:
       automountServiceAccountToken: false
+      affinity:
+        podAntiAffinity:
+          preferredDuringSchedulingIgnoredDuringExecution:
+            - weight: 100
+              podAffinityTerm:
+                topologyKey: kubernetes.io/hostname
+                labelSelector: {matchLabels: {app: ai-gateway}}
       securityContext:
         runAsNonRoot: true
         runAsUser: 10001
@@ -64,3 +71,13 @@ spec:
   ports:
     - port: 8000
       targetPort: 8000
+---
+apiVersion: policy/v1
+kind: PodDisruptionBudget
+metadata:
+  name: ai-gateway
+  namespace: pfe
+spec:
+  minAvailable: 1
+  selector:
+    matchLabels: {app: ai-gateway}
